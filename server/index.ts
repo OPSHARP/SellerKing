@@ -19,13 +19,13 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", "'unsafe-inline'", "blob:", "https://ssl.gstatic.com", "https://trends.google.com"],
+        scriptSrc: ["'self'", "'unsafe-inline'", "blob:"],
         styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
         fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
         imgSrc: ["'self'", "data:", "blob:", "https:"],
         mediaSrc: ["'self'", "blob:", "mediastream:"],
-        connectSrc: ["'self'", "https://ifsc.razorpay.com", "https://fonts.googleapis.com", "https://trends.google.com"],
-        frameSrc: ["'self'", "https://trends.google.com"],
+        connectSrc: ["'self'", "https://ifsc.razorpay.com", "https://fonts.googleapis.com"],
+        frameSrc: ["'self'"],
         workerSrc: ["'self'", "blob:"],
         objectSrc: ["'none'"],
         frameAncestors: ["'self'"],
@@ -86,7 +86,7 @@ app.get("/api/ifsc/:code", apiLimiter, async (req, res) => {
 });
 
 app.get("/api/trends", async (req, res) => {
-  const payload = await fetchCountryTrends(String(req.query?.geo || "IN"));
+  const payload = await fetchCountryTrends(String(req.query?.geo || "IN"), String(req.query?.q || ""));
   res.json(payload);
 });
 

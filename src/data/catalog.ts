@@ -914,6 +914,7 @@ export const TOOL_ALIASES: Record<string, { target: string; market?: "meesho" | 
   "marketbaaz-sales-decoder": { target: "sales-decoder", market: "amazon", heading: "Sales Decoder (MarketBaaz Free Alternative)" },
   "marketbaaz-brand-machine": { target: "brand-machine-kit", market: "amazon", heading: "Brand Machine & Kit Builder" },
   "amazon-sales-estimator": { target: "bsr-sales-revenue-estimator", market: "amazon", heading: "Amazon BSR Sales & Revenue Estimator" },
+  "amazon-demand-finder": { target: "country-trending-product-finder", market: "amazon", heading: "Amazon Demand & Country Trending Product Finder" },
   "google-trends-product-finder": { target: "country-trending-product-finder", market: "amazon", heading: "Country Shopping Trends & Amazon Demand Finder" },
   "trending-products-by-country": { target: "country-trending-product-finder", market: "amazon", heading: "Country Shopping Trends & Demand Finder" },
 };

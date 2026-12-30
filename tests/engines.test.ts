@@ -471,5 +471,6 @@ describe("Pro-Seller Audit Bug Regressions", () => {
       expect(tool.description.length).toBeGreaterThan(15);
       expect(tool.tagline.length).toBeGreaterThan(5);
     }
+    expect(findTool("amazon-demand-finder")?.tool.slug).toBe("country-trending-product-finder");
   });
 });

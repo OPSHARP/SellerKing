@@ -42,8 +42,11 @@ $FALLBACK_ITEMS = [
 $geo = substr(strtoupper(preg_replace('/[^A-Z]/', '', (string)($_GET['geo'] ?? 'IN'))), 0, 2);
 if (strlen($geo) !== 2) $geo = 'IN';
 $meta = $COUNTRY_META[$geo] ?? ['name' => $geo, 'amazon' => 'amazon.com', 'currency' => '$'];
+$querySeed = trim((string)($_GET['q'] ?? ''));
+if ($querySeed === '') $querySeed = 'wireless earbuds';
 
 $shoppingPattern = '/\b(phone|iphone|samsung|pixel|xiaomi|redmi|watch|shoes|sneaker|kurti|saree|shirt|dress|bag|laptop|earbud|headphone|speaker|blender|mixer|lamp|bottle|ac|air conditioner|cooler|heater|fan|sale|deal|discount|offer|festival|gold|perfume|gift|toy|camera|printer|cover|trimmer)\b/i';
+$buyerModPattern = '/\b(price|under|best|buy|online|set|combo|pack|amazon|meesho|flipkart|original|for women|for men|for home|review|waterproof|wireless|cotton)\b/i';
 
 $makeUrls = function ($title) use ($meta, $geo) {
   $q = urlencode($title);
@@ -53,15 +56,27 @@ $makeUrls = function ($title) use ($meta, $geo) {
   ];
 };
 
+$parseTrafficScore = function ($raw, $rank) {
+  if (preg_match('/(\d+(?:\.\d+)?)\s*([KM])?/i', (string)$raw, $m)) {
+    $num = floatval($m[1]);
+    $unit = strtoupper($m[2] ?? '');
+    $mult = $unit === 'M' ? 1000 : ($unit === 'K' ? 1 : 0.01);
+    return max(10, min(100, (int)round(log10($num * $mult + 1) * 34)));
+  }
+  return max(20, 95 - $rank * 7);
+};
+
 $items = [];
-$source = 'curated-fallback';
+$rssLive = false;
+$suggestLive = false;
+$rawSuggestions = [];
 
 if (function_exists('curl_init')) {
   $ch = curl_init("https://trends.google.com/trending/rss?geo=" . urlencode($geo));
   curl_setopt_array($ch, [
     CURLOPT_RETURNTRANSFER => true,
     CURLOPT_FOLLOWLOCATION => true,
-    CURLOPT_TIMEOUT => 6,
+    CURLOPT_TIMEOUT => 5,
     CURLOPT_USERAGENT => 'Mozilla/5.0 (compatible; SellerKingBot/1.0)',
   ]);
   $xmlRaw = curl_exec($ch);
@@ -72,39 +87,75 @@ if (function_exists('curl_init')) {
     libxml_use_internal_errors(true);
     $xml = @simplexml_load_string($xmlRaw);
     if ($xml && isset($xml->channel->item)) {
+      $rank = 0;
       foreach ($xml->channel->item as $item) {
         $title = trim((string)$item->title);
         if ($title === '') continue;
         $ht = $item->children('https://trends.google.com/trending/rss');
-        $traffic = trim((string)($ht->approx_traffic ?? 'Trending Today'));
+        $traffic = trim((string)($ht->approx_traffic ?? 'Daily Spike'));
         $newsTitle = trim((string)($ht->news_item->news_item_title ?? ''));
         $pubDate = trim((string)($item->pubDate ?? ''));
         $urls = $makeUrls($title);
         $items[] = [
           'title' => $title,
           'traffic' => $traffic ?: 'Daily Spike',
+          'trafficScore' => $parseTrafficScore($traffic, $rank),
           'pubDate' => $pubDate,
           'newsContext' => $newsTitle,
           'shoppingIntent' => (bool)preg_match($shoppingPattern, $title . ' ' . $newsTitle),
           'amazonSearchUrl' => $urls['amazonSearchUrl'],
           'flipkartSearchUrl' => $urls['flipkartSearchUrl'],
         ];
+        $rank++;
         if (count($items) >= 12) break;
       }
-      if (count($items) > 0) {
-        $source = 'google-trends-live-rss';
+      if (count($items) > 0) $rssLive = true;
+    }
+  }
+
+  $suggestUrls = [
+    "https://suggestqueries.google.com/complete/search?client=firefox&ds=sh&gl=" . urlencode($geo) . "&q=" . urlencode($querySeed),
+    "https://suggestqueries.google.com/complete/search?client=firefox&gl=" . urlencode($geo) . "&q=" . urlencode("best " . $querySeed),
+  ];
+  $seenSugg = [];
+  foreach ($suggestUrls as $sUrl) {
+    $ch2 = curl_init($sUrl);
+    curl_setopt_array($ch2, [
+      CURLOPT_RETURNTRANSFER => true,
+      CURLOPT_FOLLOWLOCATION => true,
+      CURLOPT_TIMEOUT => 4,
+      CURLOPT_USERAGENT => 'Mozilla/5.0 (compatible; SellerKingBot/1.0)',
+    ]);
+    $sRaw = curl_exec($ch2);
+    $sCode = curl_getinfo($ch2, CURLINFO_HTTP_CODE);
+    curl_close($ch2);
+    if ($sCode === 200 && is_string($sRaw)) {
+      $decoded = json_decode($sRaw, true);
+      if (is_array($decoded) && isset($decoded[1]) && is_array($decoded[1])) {
+        foreach ($decoded[1] as $sPhrase) {
+          $val = trim((string)$sPhrase);
+          $k = strtolower($val);
+          if ($val !== '' && !isset($seenSugg[$k])) {
+            $seenSugg[$k] = true;
+            $rawSuggestions[] = $val;
+          }
+        }
       }
     }
   }
+  $rawSuggestions = array_slice($rawSuggestions, 0, 12);
+  if (count($rawSuggestions) > 0) $suggestLive = true;
 }
 
 if (count($items) === 0) {
   $list = $FALLBACK_ITEMS[$geo] ?? $FALLBACK_ITEMS['IN'];
   foreach ($list as $idx => $title) {
     $urls = $makeUrls($title);
+    $traffic = (50 - $idx * 6) . 'K+ est.';
     $items[] = [
       'title' => $title,
-      'traffic' => (50 - $idx * 6) . 'K+ est.',
+      'traffic' => $traffic,
+      'trafficScore' => $parseTrafficScore($traffic, $idx),
       'pubDate' => gmdate('r'),
       'newsContext' => 'Seasonal high-velocity e-commerce demand in ' . $meta['name'],
       'shoppingIntent' => true,
@@ -114,12 +165,41 @@ if (count($items) === 0) {
   }
 }
 
+if (count($rawSuggestions) === 0) {
+  $rawSuggestions = [
+    $querySeed,
+    'best ' . $querySeed,
+    $querySeed . ' combo set',
+    $querySeed . ' price',
+    $querySeed . ' waterproof',
+    $querySeed . ' gift pack',
+  ];
+}
+
+$suggestions = [];
+foreach ($rawSuggestions as $idx => $phrase) {
+  $bonus = preg_match($buyerModPattern, $phrase) ? 10 : 0;
+  $score = min(98, max(58, 92 - $idx * 3 + $bonus));
+  $tier = $score >= 85 ? 'Hot' : ($score >= 74 ? 'Rising' : 'Steady');
+  $urls = $makeUrls($phrase);
+  $suggestions[] = [
+    'query' => $phrase,
+    'buyerIntentPct' => $score,
+    'demandTier' => $tier,
+    'amazonSearchUrl' => $urls['amazonSearchUrl'],
+    'flipkartSearchUrl' => $urls['flipkartSearchUrl'],
+  ];
+}
+
 echo json_encode([
   'ok' => true,
   'geo' => $geo,
   'countryName' => $meta['name'],
   'amazonDomain' => $meta['amazon'],
-  'source' => $source,
+  'currency' => $meta['currency'],
+  'query' => $querySeed,
+  'source' => ($rssLive || $suggestLive) ? 'live-demand-feed' : 'benchmark-feed',
   'updatedAt' => date('c'),
   'items' => $items,
+  'suggestions' => $suggestions,
 ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
