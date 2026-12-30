@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="240" viewBox="0 0 960 240" role="img" aria-label="SellerKing — 85 Free E-Commerce Seller Tools">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="55%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="accentText" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f0663b"/>
+      <stop offset="50%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#f0663b"/>
+      <animate attributeName="x1" values="-50%;100%;-50%" dur="6s" repeatCount="indefinite"/>
+      <animate attributeName="x2" values="50%;200%;50%" dur="6s" repeatCount="indefinite"/>
+    </linearGradient>
+    <radialGradient id="orbA" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f0663b" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#f0663b" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="orbB" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="960" height="240" rx="24" fill="url(#bgGrad)"/>
+
+  <circle cx="840" cy="40" r="170" fill="url(#orbA)">
+    <animate attributeName="cy" values="40;70;40" dur="5s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="120" cy="210" r="150" fill="url(#orbB)">
+    <animate attributeName="cx" values="120;170;120" dur="7s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Live Status Pill -->
+  <g transform="translate(48, 34)">
+    <rect width="334" height="32" rx="16" fill="#ffffff" fill-opacity="0.08" stroke="#f0663b" stroke-opacity="0.65" stroke-width="1.2"/>
+    <circle cx="20" cy="16" r="5" fill="#22c55e">
+      <animate attributeName="opacity" values="1;0.3;1" dur="1.6s" repeatCount="indefinite"/>
+      <animate attributeName="r" values="5;7;5" dur="1.6s" repeatCount="indefinite"/>
+    </circle>
+    <text x="36" y="21" fill="#fde68a" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="800" letter-spacing="0.6">v1.0.0 LIVE · 85 FREE TOOLS · NO LOGIN</text>
+  </g>
+
+  <!-- Main Brand Title -->
+  <text x="48" y="122" fill="#ffffff" font-family="Segoe UI, system-ui, sans-serif" font-size="52" font-weight="900" letter-spacing="-1">
+    Seller<tspan fill="url(#accentText)">King</tspan> OS
+  </text>
+
+  <text x="48" y="156" fill="#cbd5e1" font-family="Segoe UI, system-ui, sans-serif" font-size="18" font-weight="600">
+    All-in-One Browser Toolkit &amp; Unified Chrome Extension for Amazon, Flipkart, Meesho &amp; Shopify Sellers
+  </text>
+
+  <!-- Feature Pills Strip -->
+  <g transform="translate(48, 178)" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="700">
+    <rect x="0" y="0" width="132" height="28" rx="9" fill="#ffffff" fill-opacity="0.1"/>
+    <text x="66" y="18" text-anchor="middle" fill="#ffffff">4x6 Label Cropper</text>
+
+    <rect x="144" y="0" width="142" height="28" rx="9" fill="#ffffff" fill-opacity="0.1"/>
+    <text x="215" y="18" text-anchor="middle" fill="#ffffff">GST &amp; GSTR-1 JSON</text>
+
+    <rect x="298" y="0" width="150" height="28" rx="9" fill="#ffffff" fill-opacity="0.1"/>
+    <text x="373" y="18" text-anchor="middle" fill="#ffffff">ASIN Sales Decoder</text>
+
+    <rect x="460" y="0" width="156" height="28" rx="9" fill="#ffffff" fill-opacity="0.1"/>
+    <text x="538" y="18" text-anchor="middle" fill="#ffffff">Country Google Trends</text>
+
+    <rect x="628" y="0" width="150" height="28" rx="9" fill="#f0663b" fill-opacity="0.22" stroke="#f0663b" stroke-opacity="0.6"/>
+    <text x="703" y="18" text-anchor="middle" fill="#fed7aa">1 Chrome Extension</text>
+  </g>
+</svg>

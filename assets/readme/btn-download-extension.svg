@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="54" viewBox="0 0 340 54" role="img" aria-label="Download Chrome Extension ZIP">
+  <defs>
+    <linearGradient id="gExt" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="shineExt" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="cExt"><rect width="340" height="54" rx="14"/></clipPath>
+  </defs>
+  <g clip-path="url(#cExt)">
+    <rect width="340" height="54" rx="14" fill="url(#gExt)"/>
+    <rect x="-120" y="0" width="110" height="54" fill="url(#shineExt)" transform="skewX(-20)">
+      <animate attributeName="x" values="-120;410" dur="3.4s" repeatCount="indefinite"/>
+    </rect>
+  </g>
+  <rect x="1.5" y="1.5" width="337" height="51" rx="12.5" fill="none" stroke="#f0663b" stroke-width="2">
+    <animate attributeName="stroke-opacity" values="0.6;1;0.6" dur="2s" repeatCount="indefinite"/>
+  </rect>
+  <g transform="translate(20, 14)">
+    <animateTransform attributeName="transform" type="translate" values="20,13;20,17;20,13" dur="1.6s" repeatCount="indefinite"/>
+    <path d="M12 2v13m0 0l-5-5m5 5l5-5M4 20h16" stroke="#f0663b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </g>
+  <text x="188" y="25" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, system-ui, sans-serif" font-size="14" font-weight="900" letter-spacing="0.4">DOWNLOAD CHROME EXTENSION</text>
+  <text x="188" y="41" text-anchor="middle" fill="#fdba74" font-family="Segoe UI, system-ui, sans-serif" font-size="11" font-weight="700">Single Unified .ZIP · 100% Free</text>
+</svg>

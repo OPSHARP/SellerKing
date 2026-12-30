@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="236" height="48" viewBox="0 0 236 48" role="img" aria-label="Docker Container Package">
+  <defs>
+    <linearGradient id="gDoc" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#0369a1"/>
+    </linearGradient>
+    <linearGradient id="shineDoc" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="cDoc"><rect width="236" height="48" rx="12"/></clipPath>
+  </defs>
+  <g clip-path="url(#cDoc)">
+    <rect width="236" height="48" rx="12" fill="url(#gDoc)"/>
+    <rect x="-100" y="0" width="90" height="48" fill="url(#shineDoc)" transform="skewX(-20)">
+      <animate attributeName="x" values="-100;290" dur="4.6s" repeatCount="indefinite"/>
+    </rect>
+  </g>
+  <rect x="16" y="13" width="22" height="22" rx="5" fill="#ffffff" fill-opacity="0.2"/>
+  <rect x="20" y="17" width="6" height="6" rx="1" fill="#ffffff"/>
+  <rect x="28" y="17" width="6" height="6" rx="1" fill="#bae6fd">
+    <animate attributeName="opacity" values="1;0.5;1" dur="1.8s" repeatCount="indefinite"/>
+  </rect>
+  <rect x="20" y="25" width="14" height="6" rx="1" fill="#ffffff"/>
+  <text x="134" y="23" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="900">DOCKER PACKAGE</text>
+  <text x="134" y="37" text-anchor="middle" fill="#e0f2fe" font-family="Segoe UI, system-ui, sans-serif" font-size="10.5" font-weight="700">GHCR Container v1.0.0</text>
+</svg>

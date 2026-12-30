@@ -1,135 +1,146 @@
 <div align="center">
 
-<img src="public/og-image.png" alt="SellerKing — Free E-Commerce Seller Tools & Chrome Extension" width="100%" />
+<a href="https://sellerking.free.je">
+  <img src="assets/readme/hero-banner.svg" alt="SellerKing OS — 85 Free E-Commerce Tools" width="100%" />
+</a>
 
-# SellerKing (`v1.0.0`) — 85 Free Tools for Online Sellers
+<br /><br />
 
-[![CI Verification](https://github.com/OPSHARP/SellerKing/actions/workflows/ci.yml/badge.svg)](https://github.com/OPSHARP/SellerKing/actions/workflows/ci.yml)
-[![GitHub Pages](https://github.com/OPSHARP/SellerKing/actions/workflows/pages.yml/badge.svg)](https://opsharp.github.io/SellerKing/)
-[![GitHub Release](https://img.shields.io/github/v/release/OPSHARP/SellerKing?color=f0663b)](https://github.com/OPSHARP/SellerKing/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](LICENSE)
+<a href="https://github.com/OPSHARP/SellerKing/actions/workflows/ci.yml">
+  <img src="https://img.shields.io/github/actions/workflow/status/OPSHARP/SellerKing/ci.yml?style=for-the-badge&logo=githubactions&label=CI%20Build" alt="CI Build" />
+</a>
+<a href="https://github.com/OPSHARP/SellerKing/releases/tag/v1.0.0">
+  <img src="https://img.shields.io/github/v/release/OPSHARP/SellerKing?style=for-the-badge&color=f0663b&label=Version" alt="Version v1.0.0" />
+</a>
+<a href="LICENSE">
+  <img src="https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge" alt="MIT License" />
+</a>
 
-**Everything an Amazon, Flipkart, Meesho, Myntra, or Shopify seller needs every day — 100% Free, No Login, Works Inside Your Browser.**
+<br /><br />
 
-### Open Live Website: [https://sellerking.free.je](https://sellerking.free.je)
+<!-- Primary Animated Action Buttons -->
+<a href="https://sellerking.free.je">
+  <img src="assets/readme/btn-live-site.svg" alt="Open Live Website" height="54" />
+</a>
+&nbsp;&nbsp;
+<a href="https://github.com/OPSHARP/SellerKing/raw/main/public/downloads/sellerking-chrome-extension.zip">
+  <img src="assets/readme/btn-download-extension.svg" alt="Download Chrome Extension ZIP" height="54" />
+</a>
 
-[Open Live App (`sellerking.free.je`)](https://sellerking.free.je) · [Download Chrome Extension (`.zip`)](https://github.com/OPSHARP/SellerKing/raw/main/public/downloads/sellerking-chrome-extension.zip) · [Releases (`v1.0.0`)](https://github.com/OPSHARP/SellerKing/releases) · [Backup Live Mirror](https://opsharp.github.io/SellerKing/)
+<br />
+
+<!-- Secondary Animated Action Buttons -->
+<a href="https://github.com/OPSHARP/SellerKing/releases/tag/v1.0.0">
+  <img src="assets/readme/btn-releases.svg" alt="Download Releases v1.0.0" height="46" />
+</a>
+&nbsp;
+<a href="https://opsharp.github.io/SellerKing/">
+  <img src="assets/readme/btn-mirror.svg" alt="Open Backup Live Mirror" height="46" />
+</a>
+&nbsp;
+<a href="https://github.com/OPSHARP/SellerKing/pkgs/container/sellerking">
+  <img src="assets/readme/btn-docker.svg" alt="Docker Container Package" height="46" />
+</a>
 
 </div>
 
 ---
 
-## What is SellerKing? (In Simple Words)
+## What is SellerKing? (Easy to Understand)
 
-If you sell products online on **Amazon, Flipkart, Meesho, Myntra, JioMart, or your own website**, you waste hours every week doing small boring tasks:
-- Cropping 4×6 shipping labels before printing
-- Calculating profit after GST, shipping, ads, and return losses
-- Removing backgrounds from product photos or making size charts
-- Recording packing/return-unboxing proof videos with live date & AWB stamp
-- Checking which products are trending today across India, USA, UK, Dubai, and more
+If you sell products on **Amazon, Flipkart, Meesho, Myntra, JioMart, or your own website**, SellerKing saves you hours of daily work — **100% Free, Zero Login, Works Right Inside Your Browser**:
 
-**SellerKing puts all 85 tools on one fast, free website — no signup, no subscription, no daily limits.**  
-Your PDFs, Excel files, and bank sheets stay on your own computer/phone inside your browser.
+- Crop 4×6 thermal shipping labels in 1 click before printing
+- Calculate exact profit, GST, TDS/TCS, ROAS, and return losses
+- Clean product photo backgrounds and create size charts or posters
+- Record timestamped packing & return-unboxing proof videos (auto-detects your USB/laptop camera!)
+- Find today's trending products across **10 countries** without any paid API
+
+> Your PDFs, Excel sheets, and bank files never leave your computer or phone. Everything runs safely inside your own browser.
 
 ---
 
-## All 11 Tool Groups Inside SellerKing (85 Tools Total)
+## All 11 Tool Groups Inside SellerKing (85 Free Tools)
 
-| Category | What You Can Do Simply |
+| Category | What You Can Do With It |
 |---|---|
-| **1. Shipping & Logistics (13 tools)** | Crop Meesho/Flipkart/Amazon 4×6 labels in 1 click · Print courier pickup slips · Scan AWB barcodes with a buzzer · Record timestamped packing & return-unboxing videos with webcam auto-detect · Compare 43 couriers · Verify COD buyers on WhatsApp · Find best warehouse cities |
-| **2. Packaging & Boxes (4 tools)** | Make "FRAGILE" carton stickers · Find exact courier polybag size · Find smallest 3-ply/5-ply shipping box · Pick right bubble wrap & tape per product |
-| **3. Product Tags & Barcodes (6 tools)** | Print Legal Metrology MRP stickers · Make Code128 / EAN-13 / QR barcode sheets · Print warranty serial seals · Make 14-digit FSSAI food labels · Generate S/M/L/XL SKU lists · Create wash-care tags |
-| **4. Marketing & Repeat Buyers (3 tools)** | Make personalized Thank-You insert cards · Design Diwali/Holi/Sale posters in 10 seconds · Create WhatsApp "Order Now" links & QR codes |
-| **5. Customer Support Shield (2 tools)** | Draft ready-to-send SAFE-T / SPF / Meesho claim tickets · Check whether an email/domain is real Amazon/Flipkart or a scammer |
-| **6. Starting an Online Business (3 tools)** | See what printer/scale gear you actually need · Open verified `.gov.in` portals (avoiding fake paid sites) · Check GST / Udyam / Meesho Enrolment documents |
-| **7. Profit, Returns & Ads Math (10 tools)** | Calculate exact Amazon/Flipkart/Meesho selling price with GST ITC · Reconcile payment settlement CSVs · Catch extra courier weight charges · Find profitable ROAS · Calculate garment costing, fabric meter/kg yield & China import duty |
-| **8. Billing, GST & Banking (20 tools)** | Make GST invoices with UPI payment QR · Search HSN codes · Calculate +GST / -GST · Create UPI & 5-Star Google Review QR standees · Edit/sign PDFs · Turn phone photos into clean scan PDFs · Convert PDFs to Excel · Compute TDS (`0.1%`) & TCS (`0.5%`) · Make rubber stamps & letterpads · Check bank IFSC codes · Analyze/merge bank CSVs & catch double payments · Build Job Work Rule 55 challans · Check GSTR-1 vs 3B gaps |
-| **9. GST & Legal Compliance (7 tools)** | Verify 15-digit GSTIN checksum & state · Check E-way Bill rules & validity · Build NIC E-way Bill bulk JSON · Draft Brand Authorization NOC letters · Search Trademark classes in plain English/Hinglish · Build GSTR-1 Table 7 & Table 12 JSON/Excel |
-| **10. Catalog, Photos & AI Studio (9 tools)** | Save product listings once & autofill via Chrome Extension · Fill Meesho/Flipkart bulk upload sheets · Check listing SEO score · Clean/crop product photos to save Meesho shipping charges · Calculate Meesho Green-zone rating targets · Build 1500px Size Charts & Infographics · Record packed weight/dimensions |
-| **11. Product Research & Brand Launch (8 tools)** | **Sales Decoder** (10-part ASIN health check + 7-day plan) · **BSR Sales Estimator** (check monthly sales on 10 Amazon countries) · **Keyword & Reverse ASIN Finder** (plus 249-byte backend packer) · **Category Brand Share** · **Indian Factory/Cluster Finder** · **Brand Kit `.zip` Maker** · **90-Day Launch Calendar** · **Country Trending Product Finder** (today's live country trends with zero API key!) |
+| **1. Shipping & Logistics (`13`)** | Crop 4×6 labels · Print handover sheets · Scan AWB barcodes with sound alerts · Record timestamped packing & return-unboxing proof videos · Compare 43 couriers · Verify COD orders on WhatsApp · Find best warehouse cities |
+| **2. Packaging & Boxes (`4`)** | Make FRAGILE carton labels · Pick right polybag size · Find smallest 3-ply/5-ply box · Choose bubble wrap & tape per item |
+| **3. Tags & Barcodes (`6`)** | Print Legal Metrology MRP tags · Make Code128 / EAN-13 / QR stickers · Create serial warranty seals · Make FSSAI food labels · Generate S/M/L/XL SKU lists · Create wash-care tags |
+| **4. Marketing & Retention (`3`)** | Make personalized Thank-You cards · Design Festival/Sale posters · Make WhatsApp order buttons & QR codes |
+| **5. Support Shield (`2`)** | Draft SAFE-T / SPF / Meesho claim tickets · Check real marketplace emails vs scam domains |
+| **6. Launch Checklist (`3`)** | Plan startup printer/scale hardware · Open official `.gov.in` portals · Check GST / MSME / Meesho Enrolment docs |
+| **7. Profit & Costing (`10`)** | Calculate Amazon/Flipkart/Meesho selling price with GST ITC · Reconcile payment settlement CSVs · Spot courier weight overcharges · Compute ROAS, garment cost, fabric yield & China import landed cost |
+| **8. Billing, GST & Banking (`20`)** | Make GST invoices with UPI QR · Find HSN codes · Calculate +GST/-GST · Make UPI & Google Review QR standees · Edit/sign PDFs · Turn photos into scan PDFs · Convert PDFs to Excel · Compute TDS (`0.1%`) & TCS (`0.5%`) · Make stamps & letterpads · Verify IFSC codes · Merge bank CSVs & catch duplicate payments · Build Job Work Rule 55 challans · Spot GSTR-1 vs 3B gaps |
+| **9. GST & Legal (`7`)** | Verify 15-digit GSTIN numbers · Check E-way Bill rules & generate JSON · Draft Brand NOC letters · Search Trademark classes in English/Hinglish · Build GSTR-1 JSON & Excel tables |
+| **10. Catalog & Photos (`9`)** | Save SKU listings once & autofill via Chrome Extension · Fill Meesho/Flipkart bulk catalog Excel files · Audit listing SEO · Clean product photos to lower Meesho shipping slabs · Calculate Meesho Green quality score · Design 1500px Size Charts & Infographics · Save packed weights |
+| **11. Research & Launch (`8`)** | **Sales Decoder** (10-part ASIN health check) · **BSR Sales Estimator** (10 countries) · **Reverse ASIN Keywords & 249-Byte Packer** · **Category Share** · **Indian Factory Finder** · **Brand Kit `.zip`** · **90-Day Calendar** · **Country Trending Product Finder** |
 
 ---
 
 ## SellerKing Unified Chrome Extension — What It Does & How to Install
 
-One single lightweight Chrome Extension handles **everything inside browser tabs** without any paid software or API keys:
+One lightweight extension does **everything** inside your Chrome tabs:
 
-### What Can You Do With the Extension?
-1. **Scan Amazon Best Sellers, Search, Flipkart & Meesho Pages in 1 Click**:
-   Open any product list or Best Sellers page and click **Scan Sales & BSR** — it extracts ASINs, prices, ratings, estimated monthly sales, revenue, and exports them to an **Excel-ready CSV**.
-2. **Decode Any Live Product Page**:
-   On an Amazon, Flipkart, or Meesho product page, click **Decode Active Product in Sales Decoder** to open SellerKing with title, ASIN, price, and BSR pre-filled.
-3. **Check Today's Country Shopping Trends Inside Your Toolbar**:
-   Pick any of 10 countries (`India`, `USA`, `UK`, `UAE`, `Germany`, `Canada`, `Australia`, `Singapore`, `Saudi Arabia`, `Japan`), click **Load Today** for fresh Google Trends queries, or click **Amazon Best Sellers** directly.
-4. **1-Click SKU Listing Autofill**:
-   Save a SKU template inside SellerKing's **Auto Listing Studio**, then click **Autofill Active Seller Form** on Amazon Seller Central, Flipkart Seller Hub, Meesho Supplier Panel, Myntra, Shopify, WooCommerce, or custom portals to fill title, brand, MRP, selling price, HSN, GST, weight, and keywords automatically!
+### What You Get From This Single Extension
+- **1-Click Best Sellers & Search Scanner:** Open any Amazon Best Sellers, Amazon Search, Flipkart, or Meesho page and extract prices, ratings, estimated monthly sales & revenue, plus **Export CSV**!
+- **Live Product Decoder:** Extract ASIN, exact price & BSR from any product page straight into SellerKing's **Sales Decoder**.
+- **Today's Country Trends in Your Toolbar:** Select from 10 countries (`India`, `USA`, `UK`, `UAE`, `Germany`, `Canada`, `Australia`, `Singapore`, `Saudi`, `Japan`), load live daily trends, and jump straight to Amazon Best Sellers.
+- **Instant SKU Form Autofill:** Fill titles, brand names, MRP, selling price, HSN, GST, weight, and keywords into Seller Central, Flipkart, Meesho, Myntra, Shopify & WooCommerce forms automatically.
 
-### How to Install the Extension in Google Chrome (5 Simple Steps — Takes 20 Seconds)
+### How to Install in Chrome (5 Easy Steps — 20 Seconds)
 
-You can download the ready ZIP **straight from this GitHub repository** — no coding needed:
+<p>
+  <a href="https://github.com/OPSHARP/SellerKing/raw/main/public/downloads/sellerking-chrome-extension.zip">
+    <img src="assets/readme/btn-download-extension.svg" alt="Download Chrome Extension ZIP" height="48" />
+  </a>
+</p>
 
-1. **Download the ZIP file**:
-   Click here -> [**Download `sellerking-chrome-extension.zip`**](https://github.com/OPSHARP/SellerKing/raw/main/public/downloads/sellerking-chrome-extension.zip)  
-   *(You can also download it from [**GitHub Releases (`v1.0.0`)**](https://github.com/OPSHARP/SellerKing/releases) or click **Add to Chrome** at the top of [**https://sellerking.free.je**](https://sellerking.free.je).)*
-2. **Unzip (Extract) the Folder**:
-   Right-click the downloaded `.zip` file and click **Extract All...** (save it anywhere safe like `Documents/sellerking-extension`).  
-   *(If you downloaded the whole GitHub repo ZIP, just use the [`extension/`](extension/) folder inside it.)*
-3. **Open Chrome Extensions Page**:
-   Open Google Chrome, type `chrome://extensions` in the address bar, and press **Enter** *(in Microsoft Edge, type `edge://extensions`)*.
-4. **Turn ON Developer Mode**:
-   Click the **Developer mode** switch at the top-right corner so it turns ON (blue).
-5. **Click "Load unpacked" & Pin**:
-   - Click **Load unpacked** (top-left button).
-   - Select your extracted folder containing [`manifest.json`](extension/manifest.json).
-   - Click the **Puzzle piece icon** (top-right of Chrome) -> **Pin SellerKing Copilot**.
-   - Open the popup once and make sure **SellerKing Web App URL** at the bottom says `https://sellerking.free.je`!
-
-> **Tip:** If an Amazon, Flipkart, or Meesho page shows a login screen or verification check, complete that in your browser tab first, then click **Scan** or **Autofill**.
+1. Click the **Download Chrome Extension** button above *(or click **Add to Chrome** in the top header on the live site)*.
+2. **Unzip** the downloaded file into a folder *(for example, `Documents/sellerking-extension`)*.
+3. Open Google Chrome, type **`chrome://extensions`** in the address bar, and press **Enter** *(or **`edge://extensions`** in Microsoft Edge)*.
+4. Switch **Developer mode** **ON** in the top-right corner.
+5. Click **Load unpacked** (top-left), pick the unzipped folder, and click the Chrome Puzzle icon to **Pin SellerKing Copilot**.
 
 ---
 
-## Prebuilt Releases & Docker Container Package (`v1.0.0`)
+## Prebuilt Packages, Self-Hosting & Releases (`v1.0.0`)
 
-Everything is packaged cleanly under **Releases** and **Packages**:
-- **Chrome Extension ZIP (ready to unzip & load)**: `sellerking-chrome-extension-v1.0.0.zip` ([Direct Download](https://github.com/OPSHARP/SellerKing/raw/main/public/downloads/sellerking-chrome-extension.zip) · [Releases](https://github.com/OPSHARP/SellerKing/releases))
-- **InfinityFree Web Hosting Bundle (`dist/`)**: `sellerking-infinityfree-dist-v1.0.0.zip` ([Releases](https://github.com/OPSHARP/SellerKing/releases))
-- **Docker Container Package (`ghcr.io`)**:
-  ```bash
-  docker pull ghcr.io/opsharp/sellerking:v1.0.0
-  docker run -d -p 3000:3000 --name sellerking ghcr.io/opsharp/sellerking:v1.0.0
-  ```
-
----
-
-## For Developers: Run Locally or Self-Host on InfinityFree
+<p>
+  <a href="https://github.com/OPSHARP/SellerKing/releases/tag/v1.0.0">
+    <img src="assets/readme/btn-releases.svg" alt="Download v1.0.0 Release Assets" height="44" />
+  </a>
+  &nbsp;
+  <a href="https://github.com/OPSHARP/SellerKing/pkgs/container/sellerking">
+    <img src="assets/readme/btn-docker.svg" alt="GHCR Container Package" height="44" />
+  </a>
+</p>
 
 ```bash
+# Run with Docker (GHCR Package)
+docker pull ghcr.io/opsharp/sellerking:v1.0.0
+docker run -d -p 3000:3000 --name sellerking ghcr.io/opsharp/sellerking:v1.0.0
+
+# Or run locally / build InfinityFree PHP bundle (<10 MB per file)
 git clone https://github.com/OPSHARP/SellerKing.git
-cd SellerKing
-npm install
-cp .env.example .env
-
-# Start local dev (API + Frontend)
-npm run dev:server   # Terminal 1: API + trends on http://localhost:3000
-npm run dev          # Terminal 2: UI on http://localhost:5173
-
-# Build InfinityFree PHP 8 + Apache bundle (every file < 10 MB)
+cd SellerKing && npm install && cp .env.example .env
+npm run dev:server   # API + trends on http://localhost:3000
+npm run dev          # UI on http://localhost:5173
 VITE_SITE_URL=https://sellerking.free.je npm run deploy:infinityfree
 ```
 
-Upload all files inside `dist/` (`.htaccess`, `index.html`, `sitemap.xml`, `robots.txt`, `og-image.png`, `pdf.worker.min.js`, `assets/`, `api/*.php`, `downloads/`) into InfinityFree `/htdocs/`. Optional API keys (`GEMINI_API_KEY`, `GST_VERIFY_API_URL`) go in [`.env.example`](.env.example) / server `config.php`.
-
-### Quality Checks
-
-```bash
-npm run typecheck    # Strict TypeScript check
-npm test             # Unit tests (calculators, GSTIN, compliance, SEO, extension)
-npm run release:pack # Builds extension zip, InfinityFree PHP dist/, SEO files & v1.0.0 packages
-```
+Optional API keys (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GST_VERIFY_API_URL`) live cleanly in `.env` or server `api/config.php` — every tool works cleanly even without them.
 
 ---
 
-## License
+<div align="center">
 
-Free & Open Source under the [MIT License](LICENSE).
+<a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/Read-Contributing%20Guide-6366f1?style=for-the-badge" alt="Contributing Guide" /></a>
+&nbsp;
+<a href="SECURITY.md"><img src="https://img.shields.io/badge/Security-Policy-0f172a?style=for-the-badge" alt="Security Policy" /></a>
+&nbsp;
+<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/View-Changelog%20v1.0.0-f0663b?style=for-the-badge" alt="Changelog" /></a>
+&nbsp;
+<a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge" alt="MIT License" /></a>
+
+</div>
