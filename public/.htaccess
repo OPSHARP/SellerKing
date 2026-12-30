@@ -31,5 +31,9 @@ RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
 RewriteRule ^ - [L]
 
+# Return real 404 (never index.html) when a JS/CSS asset or static file is missing
+RewriteRule ^(assets|downloads)/ - [R=404,L,NC]
+RewriteRule \.(js|mjs|css|png|jpg|jpeg|webp|svg|ico|woff2|zip|json|xml|txt|wasm|map)$ - [R=404,L,NC]
+
 # React Single-Page Application (SPA) fallback
 RewriteRule . /index.html [L]

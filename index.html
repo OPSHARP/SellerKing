@@ -34,7 +34,7 @@
     <meta name="twitter:image" content="/og-image.png" />
     <meta name="theme-color" content="#0f172a" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="manifest" href="/manifest.json" />
+    <link rel="manifest" href="/manifest.json" crossorigin="use-credentials" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -50,6 +50,26 @@
         <p>Free shipping label cropper, GST invoice generator, GSTR-1 JSON builder, ASIN Sales Decoder, country Google Trends finder, and Chrome Extension for Amazon, Flipkart, Meesho, and Shopify sellers.</p>
       </div>
     </noscript>
+    <script>
+      window.__sellerkingBootOk = false;
+      window.addEventListener(
+        "error",
+        function (ev) {
+          var el = ev && ev.target;
+          if (el && el.tagName === "SCRIPT" && el.type === "module" && !window.__sellerkingBootOk) {
+            var root = document.getElementById("root");
+            if (root && root.childElementCount === 0) {
+              root.innerHTML =
+                '<div style="max-width:640px;margin:48px auto;padding:24px;border:1px solid #fecaca;border-radius:14px;background:#fff;font-family:system-ui,sans-serif;color:#0f172a">' +
+                '<h2 style="margin:0 0 8px;font-size:20px">SellerKing Assets Missing on Server</h2>' +
+                '<p style="margin:0;line-height:1.6;color:#475569">A JavaScript bundle in <code>/assets/</code> failed to load. Please re-upload all files inside <code>dist/assets/</code> to <code>htdocs/assets/</code> and <code>dist/downloads/</code> to <code>htdocs/downloads/</code>.</p>' +
+                "</div>";
+            }
+          }
+        },
+        true,
+      );
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
