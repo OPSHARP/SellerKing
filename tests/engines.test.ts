@@ -1,0 +1,438 @@
+import { describe, expect, it } from "vitest";
+import { CATEGORIES, TOOL_ALIASES, TOOLS, findTool } from "../src/data/catalog";
+import {
+  calcBoxSize,
+  calcChinaImport,
+  calcGst,
+  calcLoanEmi,
+  calcMarketplaceProfit,
+  calcMeeshoQuality,
+  calcPolybagSize,
+  calcReturnLoss,
+  calcRoas,
+  calcVolumetric,
+  resolveShippingZone,
+} from "../src/engines/calculators";
+import {
+  checkEwayBill,
+  checkFakeEmail,
+  indianRupeesInWords,
+  normalizeIndianPhone,
+  parseCodOrders,
+  searchHsn,
+  searchTrademarkClasses,
+  validateGstinSyntax,
+} from "../src/engines/compliance";
+import { encodeCode128Bars, encodeEan13Bars, validateEan13 } from "../src/engines/barcodeQr";
+import {
+  analyzeAdsReport,
+  analyzeBankStatementRows,
+  analyzeReturnReport,
+  buildGstr1Tables,
+  checkWeightDisputes,
+  detectDuplicates,
+  optimizeWarehouseLocations,
+  parseFlexibleDateMs,
+  reconcilePayments,
+} from "../src/engines/reconcile";
+import {
+  SAMPLE_ADS_ROWS,
+  SAMPLE_BANK_ROWS,
+  SAMPLE_COD_CSV,
+  SAMPLE_GSTR1_ROWS,
+  SAMPLE_RECON_ROWS,
+  SAMPLE_RETURNS_ROWS,
+  SAMPLE_WAREHOUSE_ROWS,
+  SAMPLE_WEIGHT_ROWS,
+} from "../src/engines/samples";
+import { computeGstinCheckDigit, validateGstinLocal } from "../server/gst";
+import { generateSupportTicket } from "../server/ai";
+import {
+  build90DayLaunchPlan,
+  decodeAsinOpportunity,
+  estimateBsrSales,
+  generateBrandKitAssets,
+  generateKeywordIntelligence,
+  matchIndianSuppliers,
+} from "../src/engines/marketResearch";
+
+describe("SellerKing Catalog Integrity", () => {
+  it("contains all 85 unique seller tools across 11 categories and resolves every alias", () => {
+    expect(CATEGORIES.length).toBe(11);
+    expect(TOOLS.length).toBe(85);
+    const uniqueSlugs = new Set(TOOLS.map((t) => t.slug));
+    expect(uniqueSlugs.size).toBe(85);
+
+    for (const tool of TOOLS) {
+      expect(findTool(tool.slug)?.tool.slug).toBe(tool.slug);
+    }
+
+    for (const alias of Object.keys(TOOL_ALIASES)) {
+      expect(findTool(alias)).not.toBeNull();
+    }
+    expect(findTool("flipkart-bulk-listing-file-maker")?.alias?.market).toBe("flipkart");
+  });
+});
+
+describe("Shipping, Packaging & Profit Calculators", () => {
+  it("computes volumetric weight, chargeable 500g slab, and CFT accurately", () => {
+    const res = calcVolumetric(30, 25, 20, "cm", 1200, 5000, 2);
+    expect(res.volKg).toBe(3);
+    expect(res.deadKg).toBe(1.2);
+    expect(res.roundedSlabKg).toBe(3);
+    expect(res.totalChargeableKg).toBe(6);
+  });
+
+  it("resolves domestic Indian shipping zones consistently", () => {
+    expect(resolveShippingZone("110020", "110099").zone).toBe("Local");
+    expect(resolveShippingZone("400001", "781001").zone).toBe("NE / J&K / Special");
+    expect(resolveShippingZone("110020", "400001").zone).toBe("Metro to Metro");
+  });
+
+  it("computes return loss cleanly and blocks >=100% combined return+RTO rate", () => {
+    const ok = calcReturnLoss(10, 10, 120, 60, 20);
+    expect(ok.ok).toBe(true);
+    expect(ok.deliveredPct).toBe(80);
+    expect(ok.perDeliveredOrder).toBe(33.5);
+
+    const guard = calcReturnLoss(60, 40, 120, 60, 20);
+    expect(guard.ok).toBe(false);
+    expect(guard.perDeliveredOrder).toBeNull();
+  });
+
+  it("computes ITC-adjusted marketplace prices across Amazon, Flipkart, and Meesho", () => {
+    const quotes = calcMarketplaceProfit({
+      purchaseInclGst: 250,
+      gstPct: 5,
+      weightGrams: 400,
+      packagingCost: 15,
+      lengthCm: 28,
+      breadthCm: 22,
+      heightCm: 4,
+      desiredProfit: 80,
+      adsMiscPct: 5,
+      returnPct: 10,
+      rtoPct: 5,
+      rtoPkgLoss: 15,
+    });
+    expect(quotes).toHaveLength(3);
+    const meesho = quotes.find((q) => q.marketplace === "Meesho")!;
+    expect(meesho.referralPct).toBe(0);
+    expect(meesho.suggestedPrice).toBeGreaterThan(meesho.breakEvenPrice);
+    expect(meesho.inputGstCredit).toBeGreaterThan(10);
+  });
+
+  it("matches polybags, 3D carton stacking, GST splits, loan APR, Meesho quality & China import duty", () => {
+    const bag = calcPolybagSize(30, 20, 4, "cm", "apparel", 2);
+    expect(bag.recommended.wIn).toBeGreaterThanOrEqual(bag.minWidthIn);
+
+    const box = calcBoxSize(10, 8, 5, 4, 10, "cm");
+    expect(box.boxCm[0]).toBeGreaterThan(10);
+
+    const gst = calcGst(1180, 18, "inclusive", "intra");
+    expect(gst.base).toBe(1000);
+    expect(gst.cgst).toBe(90);
+    expect(gst.sgst).toBe(90);
+
+    const emi = calcLoanEmi(100000, 12, 12, "flat", 2);
+    expect(emi.effectiveApr).toBeGreaterThan(20);
+    expect(emi.schedule).toHaveLength(12);
+
+    const qual = calcMeeshoQuality(100, 20, 10);
+    expect(qual.ok).toBe(true);
+    if (qual.ok) {
+      expect(qual.zone).toBe("Yellow");
+      expect(qual.neededForGreen).toBe(100);
+    }
+
+    const roas = calcRoas(5, 1000, 500, 10);
+    expect(roas.profitable).toBe(true);
+    expect(roas.netProfitPerOrder).toBe(200);
+
+    const imp = calcChinaImport({
+      unitFob: 5,
+      currency: "USD",
+      fxRate: 85,
+      qty: 100,
+      freightInr: 10000,
+      bcdPct: 20,
+      igstPct: 18,
+      chaPortInr: 5000,
+      claimItc: true,
+    });
+    expect(imp.bcd).toBe(10500);
+    expect(imp.sws).toBe(1050);
+    expect(imp.perPieceLanded).toBeLessThan(imp.totalCashOutlay / 100);
+  });
+});
+
+describe("GSTIN, E-way Bill, COD, Anti-Phishing & Barcodes", () => {
+  it("validates GSTIN Mod-36 checksums accurately", () => {
+    const base14 = "27ABCDE1234F1Z";
+    const chk = computeGstinCheckDigit(base14);
+    const valid = validateGstinSyntax(base14 + chk);
+    expect(valid.ok).toBe(true);
+    if (valid.ok) {
+      expect(valid.stateName).toBe("Maharashtra");
+      expect(valid.pan).toBe("ABCDE1234F");
+    }
+    expect(validateGstinLocal(base14 + (chk === "0" ? "1" : "0")).ok).toBe(false);
+  });
+
+  it("checks E-way Bill state limits, Hinglish TM search, HSN & words", () => {
+    const intraMh = checkEwayBill({
+      fromState: "Maharashtra",
+      toState: "Maharashtra",
+      value: 75000,
+      distanceKm: 250,
+      overDimensional: false,
+      generatedAtIso: "2026-12-30T10:00:00Z",
+    });
+    expect(intraMh.limit).toBe(100000);
+    expect(intraMh.needed).toBe(false);
+
+    const inter = checkEwayBill({
+      fromState: "Delhi",
+      toState: "Haryana",
+      value: 75000,
+      distanceKm: 40,
+      overDimensional: true,
+      generatedAtIso: "2026-12-30T10:00:00Z",
+    });
+    expect(inter.needed).toBe(true);
+    expect(inter.days).toBe(2);
+
+    expect(indianRupeesInWords(125450)).toBe("Rupees One Lakh Twenty Five Thousand Four Hundred Fifty Only");
+    expect(searchHsn("kurti").some((h) => h.hsn === "6204")).toBe(true);
+    expect(searchTrademarkClasses("chudiyan").some((c) => c.num === 14)).toBe(true);
+  });
+
+  it("parses COD orders while skipping Prepaid and flagging address/duplicate risks", () => {
+    expect(normalizeIndianPhone("+91 98765-43210")).toBe("9876543210");
+    const cod = parseCodOrders(SAMPLE_COD_CSV);
+    expect(cod.prepaidSkipped).toBe(1);
+    expect(cod.orders).toHaveLength(4);
+    expect(cod.orders.find((o) => o.order === "SK-103")?.issues.length).toBeGreaterThan(0);
+    expect(cod.orders.filter((o) => o.phone === "9876543210")[0].issues.some((i) => i.includes("2 orders"))).toBe(true);
+  });
+
+  it("detects official vs spoofed vs free-webmail sender domains", () => {
+    expect(checkFakeEmail("support@amazon.in").status).toBe("official");
+    expect(checkFakeEmail("alerts@amaz0n-verify.com").status).toBe("fake");
+    expect(checkFakeEmail("claims@gmail.com").status).toBe("suspicious");
+  });
+
+  it("encodes valid Code128 and EAN-13 bar patterns", () => {
+    expect(encodeCode128Bars("SK-100").length).toBeGreaterThan(30);
+    const ean = validateEan13("890123456789");
+    expect(ean.ok).toBe(true);
+    expect(ean.normalized).toHaveLength(13);
+    const eanBars = encodeEan13Bars(ean.normalized);
+    expect(eanBars).toHaveLength(95);
+    expect(eanBars.slice(0, 3)).toEqual([1, 0, 1]);
+  });
+});
+
+describe("Spreadsheet Reconciliation & Support Templates", () => {
+  it("runs payment recon, GSTR-1, ads audit, return analysis, weight disputes, warehouse & bank audits", () => {
+    const rec = reconcilePayments(SAMPLE_RECON_ROWS, { "KURTI-BLU-M": 200 });
+    expect(rec?.metrics.totalOrders).toBe(6);
+    expect(rec?.metrics.lossOrderCount).toBe(3);
+
+    const g1 = buildGstr1Tables(SAMPLE_GSTR1_ROWS);
+    expect(g1?.b2b).toHaveLength(1);
+    expect(g1?.b2cs.length).toBeGreaterThan(0);
+
+    const ads = analyzeAdsReport(SAMPLE_ADS_ROWS, 30, 10);
+    expect(ads?.wastedSpend).toBe(620);
+
+    const ret = analyzeReturnReport(SAMPLE_RETURNS_ROWS);
+    expect(ret?.[0].sku).toBe("KURTI-BLU-M");
+    expect(ret?.[0].count).toBe(3);
+
+    const wt = checkWeightDisputes(SAMPLE_WEIGHT_ROWS, { "KURTI-BLU-M": 380, "SAREE-RED-01": 450 });
+    expect(wt?.disputes.length).toBe(2);
+
+    const wh = optimizeWarehouseLocations(SAMPLE_WAREHOUSE_ROWS, 2);
+    expect(wh?.recommendedHubs).toHaveLength(2);
+
+    const bank = analyzeBankStatementRows(SAMPLE_BANK_ROWS);
+    expect(bank?.totalInflow).toBe(73700);
+    const dups = detectDuplicates(SAMPLE_BANK_ROWS, 5, 1000);
+    expect(dups).toHaveLength(1);
+  });
+
+  it("drafts support tickets cleanly without requiring external AI keys", async () => {
+    const ticket = await generateSupportTicket({
+      marketplace: "meesho",
+      category: "return",
+      orderId: "ORD-12345",
+      issue: "Customer sent wrong torn shirt in return packet",
+    });
+    expect(ticket.subject).toContain("ORD-12345");
+    expect(ticket.portal.where).toContain("Meesho");
+  });
+});
+
+describe("MarketBaaz Research & Brand Launch Suite", () => {
+  it("estimates BSR sales, decodes ASIN 10-reports, generates keywords, suppliers, brand kit & 90-day plan", () => {
+    const est = estimateBsrSales({
+      marketplace: "amazon.in",
+      categoryId: "home-kitchen",
+      bsr: 400,
+      price: 699,
+      reviews: 240,
+      rating: 4.3,
+      fulfillment: "FBA",
+      activeSellers: 2,
+      cogs: 200,
+    });
+    expect(est.monthlyUnits).toBeGreaterThan(500);
+    expect(est.privateLabelScore).toBeGreaterThan(50);
+
+    const decoded = decodeAsinOpportunity({
+      asin: "B0TEST1234",
+      title: "Stainless Steel Airtight Masala Dabba Spice Container Box 7 Cups with Transparent Lid",
+      marketplace: "amazon.in",
+      categoryId: "home-kitchen",
+      bsr: 450,
+      price: 749,
+      cogs: 220,
+      reviews: 190,
+      rating: 4.2,
+      imageCount: 6,
+      bulletCount: 5,
+      hasVideo: true,
+      fulfillment: "FBA",
+      activeSellers: 1,
+    });
+    expect(decoded.subReports).toHaveLength(9);
+    expect(decoded.actionPlan7Day).toHaveLength(7);
+    expect(decoded.overallScore).toBeGreaterThan(60);
+
+    const kws = generateKeywordIntelligence("masala box", "amazon.in");
+    expect(kws).toHaveLength(10);
+    expect(kws[0].exactSearches).toBeGreaterThan(0);
+
+    const sup = matchIndianSuppliers("cotton printed kurti");
+    expect(sup.clusters.length).toBeGreaterThan(0);
+    expect(sup.portals).toHaveLength(3);
+
+    const kit = generateBrandKitAssets({
+      brandName: "AuraVibe",
+      product: "Masala Box",
+      audience: "Indian Kitchens",
+      tone: "Minimal Luxury",
+      primaryColor: "#0f172a",
+      accentColor: "#f0663b",
+      priceInr: 799,
+    });
+    expect(Object.keys(kit.docs)).toHaveLength(6);
+    expect(kit.svgLogo).toContain("<svg");
+
+    const plan = build90DayLaunchPlan("AuraVibe", "amazon");
+    expect(plan.phases).toHaveLength(6);
+    expect(plan.days).toHaveLength(90);
+
+    const usEst = estimateBsrSales({
+      marketplace: "amazon.com",
+      categoryId: "home-kitchen",
+      bsr: 400,
+      price: 29.99,
+      reviews: 150,
+      rating: 4.4,
+      fulfillment: "FBA",
+      activeSellers: 2,
+      cogs: 7,
+    });
+    expect(usEst.currency).toBe("$");
+    expect(usEst.feeEst).toBeLessThan(12);
+    expect(usEst.netMarginPerUnit).toBeGreaterThan(10);
+
+    const rtoAudit = parseCodOrders("Order ID,Name,Phone,Address,Payment\nORD1,Ramesh,9876543210,Near Hanuman Mandir Imphal 795001,COD");
+    expect(rtoAudit.orders[0].issues.some((i) => i.includes("Remote PIN"))).toBe(true);
+    expect(rtoAudit.orders[0].issues.some((i) => i.includes("Landmark-only"))).toBe(true);
+  });
+});
+
+describe("Pro-Seller Audit Bug Regressions", () => {
+  it("flags 100%+ combined return+RTO rate instead of silently zeroing return drain", () => {
+    const quotes = calcMarketplaceProfit({
+      purchaseInclGst: 250,
+      gstPct: 5,
+      weightGrams: 400,
+      packagingCost: 15,
+      lengthCm: 28,
+      breadthCm: 22,
+      heightCm: 4,
+      desiredProfit: 80,
+      adsMiscPct: 5,
+      returnPct: 60,
+      rtoPct: 45,
+      rtoPkgLoss: 15,
+    });
+    expect(quotes.every((q) => q.zeroDeliveryRate && !Number.isFinite(q.returnDrainPerDelivered))).toBe(true);
+  });
+
+  it("handles sub-1.0 FX rates in China/global import math and clamps ROAS edge inputs", () => {
+    const jpyImport = calcChinaImport({
+      unitFob: 500,
+      currency: "RMB",
+      fxRate: 0.58,
+      qty: 100,
+      freightInr: 1000,
+      bcdPct: 10,
+      igstPct: 18,
+      chaPortInr: 1000,
+      claimItc: false,
+    });
+    expect(jpyImport.fobTotalInr).toBe(29000);
+    const roas = calcRoas(5, 1000, 500, -10);
+    expect(roas.marginBeforeAds).toBe(500);
+  });
+
+  it("parses Indian DD/MM/YYYY dates, UTR duplicates, kg weights, and case-insensitive SKUs accurately", () => {
+    expect(parseFlexibleDateMs("15/01/2026")).toBe(Date.UTC(2026, 0, 15));
+    expect(parseFlexibleDateMs("02/03/2026")).toBe(Date.UTC(2026, 2, 2));
+
+    const recon = reconcilePayments(SAMPLE_RECON_ROWS, { "  kurti-blu-m ": 200 });
+    expect(recon?.metrics.lossOrderCount).toBe(3);
+
+    const kgDisputes = checkWeightDisputes(
+      [
+        ["Order ID", "SKU", "Charged Weight (kg)", "Shipping Fee"],
+        ["ORD-KG-1", "kurti-blu-m", "1.2", "110"],
+      ],
+      { "KURTI-BLU-M": 380 },
+    );
+    expect(kgDisputes?.disputes).toHaveLength(1);
+    expect(kgDisputes?.disputes[0].billedG).toBe(1200);
+
+    const indianBankRows = [
+      ["Date", "Narration", "Debit", "Credit"],
+      ["15/01/2026", "UPI/41920188/DELHIVERY FREIGHT", "4800", "0"],
+      ["18/01/2026", "UPI/41999921/DELHIVERY FREIGHT", "4800", "0"],
+      ["25/05/2026", "UPI/49111222/DELHIVERY FREIGHT", "4800", "0"],
+      ["16/01/2026", "NEFT-HDFC0001/ALPHA TEXTILES", "12000", "0"],
+      ["17/01/2026", "NEFT-HDFC0002/BETA PACKAGING", "12000", "0"],
+    ];
+    const dups = detectDuplicates(indianBankRows, 7, 1000);
+    expect(dups).toHaveLength(1);
+    expect(dups[0].gapDays).toBe(3);
+  });
+
+  it("handles negative/large numbers in Indian words, strict GSTIN 13th char, and homoglyph phishing emails", () => {
+    expect(indianRupeesInWords(-1250)).toBe("Minus Rupees One Thousand Two Hundred Fifty Only");
+    expect(indianRupeesInWords(1250000000)).toContain("Hundred");
+    expect(indianRupeesInWords(1250000000)).not.toContain("undefined");
+
+    const badEntityGstin = "27ABCDE1234F0Z" + computeGstinCheckDigit("27ABCDE1234F0Z");
+    expect(validateGstinSyntax(badEntityGstin).ok).toBe(false);
+
+    const apOldGstin = "28ABCDE1234F1Z" + computeGstinCheckDigit("28ABCDE1234F1Z");
+    expect(validateGstinSyntax(apOldGstin).ok).toBe(true);
+
+    expect(checkFakeEmail("alerts@arnazon-support.com").status).toBe("fake");
+    expect(checkFakeEmail("seller@f1ipkart-pay.in").status).toBe("fake");
+  });
+});

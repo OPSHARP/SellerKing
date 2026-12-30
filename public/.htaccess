@@ -1,0 +1,35 @@
+RewriteEngine On
+RewriteBase /
+DirectoryIndex index.html
+Options -Indexes
+
+# Ensure modern JS modules (especially PDF.js workers), CSS, SVGs & zips serve with proper MIME types on Apache / InfinityFree
+<IfModule mod_mime.c>
+  AddType application/javascript .js .mjs
+  AddType text/css .css
+  AddType image/svg+xml .svg
+  AddType image/png .png
+  AddType application/xml .xml
+  AddType text/plain .txt
+  AddType application/json .json
+  AddType application/manifest+json .webmanifest
+  AddType application/zip .zip
+</IfModule>
+
+# Route SellerKing API paths cleanly to InfinityFree PHP 8 endpoints
+RewriteRule ^api/health/?$ api/health.php [L,QSA]
+RewriteRule ^api/trends/?$ api/trends.php [L,QSA]
+RewriteRule ^api/stats/?$ api/stats.php [L,QSA]
+RewriteRule ^api/stats/(count|rating)/?$ api/stats.php?op=$1 [L,QSA]
+RewriteRule ^api/gst-verify/([A-Za-z0-9]+)/?$ api/gst-verify.php?gstin=$1 [L,QSA]
+RewriteRule ^api/ifsc/([A-Za-z0-9]+)/?$ api/ifsc.php?code=$1 [L,QSA]
+RewriteRule ^api/ai/(ticket|listing|reconcile-summary|ocr)/?$ api/ai.php?action=$1 [L,QSA]
+RewriteRule ^api/extension/download/?$ downloads/sellerking-chrome-extension.zip [L]
+
+# Serve existing files, assets, PHP endpoints, and downloads directly
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# React Single-Page Application (SPA) fallback
+RewriteRule . /index.html [L]

@@ -1,0 +1,335 @@
+// Universal SellerKing Seller Panel Copilot + On-Page Market Research Scanner
+(function () {
+  if (window.__sellerKingPanelLoaded) return;
+  window.__sellerKingPanelLoaded = true;
+
+  const host = location.hostname.toLowerCase();
+  const path = location.pathname.toLowerCase();
+  const showFloatingBadge =
+    host.includes("seller") ||
+    host.includes("supplier") ||
+    host.includes("partners") ||
+    host.includes("shopify") ||
+    host.includes("amazon.") ||
+    host.includes("flipkart.") ||
+    host.includes("meesho.") ||
+    host.includes("myntra.") ||
+    host.includes("jiomart.") ||
+    host.includes("snapdeal.") ||
+    path.includes("/wp-admin") ||
+    path.includes("/dp/") ||
+    path.includes("/p/") ||
+    path.includes("/product");
+
+  function setNativeValue(el, value) {
+    if (el instanceof HTMLSelectElement) {
+      const targetLow = String(value).toLowerCase();
+      const opt = [...el.options].find(
+        (o) => o.value.toLowerCase() === targetLow || o.textContent?.toLowerCase().includes(targetLow),
+      );
+      if (opt) {
+        el.value = opt.value;
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+        return true;
+      }
+      return false;
+    }
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+    if (setter) setter.call(el, value);
+    else el.value = value;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  }
+
+  function autofillFromTemplate(tpl) {
+    let filled = 0;
+    const weightVal = tpl.weight ?? tpl.weightGrams;
+    const inputs = [
+      ...document.querySelectorAll("input:not([type=hidden]):not([disabled]), textarea:not([disabled]), select:not([disabled])"),
+    ];
+
+    for (const el of inputs) {
+      const hint = [
+        el.getAttribute("name"),
+        el.getAttribute("id"),
+        el.getAttribute("placeholder"),
+        el.getAttribute("aria-label"),
+        el.closest("label")?.textContent,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .replace(/[_-]+/g, " ");
+
+      if (tpl.title && /\b(title|post title|product name|item name|catalog name)\b/.test(hint)) {
+        if (setNativeValue(el, tpl.title)) filled++;
+      } else if (tpl.brand && /\b(brand|brand name)\b/.test(hint)) {
+        if (setNativeValue(el, tpl.brand)) filled++;
+      } else if (tpl.description && /\b(description|excerpt|about|details)\b/.test(hint)) {
+        if (setNativeValue(el, tpl.description)) filled++;
+      } else if (tpl.sku && /\b(sku|seller sku|style code)\b/.test(hint)) {
+        if (setNativeValue(el, tpl.sku)) filled++;
+      } else if (tpl.hsn && /\b(hsn|hsn code)\b/.test(hint)) {
+        if (setNativeValue(el, tpl.hsn)) filled++;
+      } else if (tpl.gst && /\b(gst|tax slab|tax code)\b/.test(hint)) {
+        if (setNativeValue(el, String(tpl.gst))) filled++;
+      } else if (tpl.mrp && /\b(mrp|max retail|regular price|compare at)\b/.test(hint)) {
+        if (setNativeValue(el, String(tpl.mrp))) filled++;
+      } else if (tpl.price && /\b(selling price|your price|offer price|sale price|price)\b/.test(hint) && !/mrp|compare|regular/.test(hint)) {
+        if (setNativeValue(el, String(tpl.price))) filled++;
+      } else if (weightVal && /\b(weight|packet weight|shipping weight)\b/.test(hint)) {
+        if (setNativeValue(el, String(weightVal))) filled++;
+      } else if (tpl.keywords && /\b(keyword|search term|search terms|tags)\b/.test(hint)) {
+        if (setNativeValue(el, tpl.keywords)) filled++;
+      }
+    }
+    return filled;
+  }
+
+  function scanSearchResultsOnPage() {
+    const cards = [
+      ...document.querySelectorAll(
+        "div[data-component-type='s-search-result'], #gridItemRoot, .zg-grid-general-faceout, div[id^='p13n-asin-index-'], div[data-id], div[class*='ProductList__GridCol'], .product-card, li.product",
+      ),
+    ].slice(0, 36);
+
+    const rows = [];
+    const seenIds = new Set();
+    for (const card of cards) {
+      const titleCandidates = [
+        ...card.querySelectorAll(
+          "h2 span, h2, ._cDEzb_p13n-sc-css-line-clamp-3_g3dy1, ._cDEzb_p13n-sc-css-line-clamp-2_EWgCb, a.a-link-normal span div, a.wjcEIp, div.KzDlHZ, p[class*='ProductTitle'], .woocommerce-loop-product__title, a[href*='/dp/'], p",
+        ),
+      ];
+      const title =
+        titleCandidates
+          .map((el) => el.textContent?.trim() || "")
+          .find((t) => t.length >= 8 && !/^[\d.]+\s*out of\s*5/i.test(t)) || "";
+      if (!title || title.length < 6) continue;
+      const hrefAsin = card.querySelector("a[href*='/dp/']")?.getAttribute("href")?.match(/\/dp\/([A-Z0-9]{10})/i)?.[1];
+      const asin = card.getAttribute("data-asin") || hrefAsin || card.getAttribute("data-id") || `ITEM-${rows.length + 1}`;
+      if (asin !== `ITEM-${rows.length + 1}` && seenIds.has(asin)) continue;
+      seenIds.add(asin);
+
+      const text = card.innerText || card.textContent || "";
+      const cardDomPriceText =
+        card.querySelector(".a-price .a-offscreen, .a-price-whole, .Nx9bqj, .woocommerce-Price-amount, [data-testid='product-price']")?.textContent?.trim() || "";
+      const cardDomMatch = cardDomPriceText.match(/([\d,]+(?:\.\d{1,2})?)/);
+      const priceMatch = text.match(/(?:₹|Rs\.?|\$|£|AED)\s?([\d,]+(?:\.\d{1,2})?)/i);
+      const price = cardDomMatch
+        ? Math.round(Number(cardDomMatch[1].replace(/,/g, "")))
+        : priceMatch
+          ? Math.round(Number(priceMatch[1].replace(/,/g, "")))
+          : 0;
+      const ratingMatch = text.match(/\b([234]\.\d|5\.0)\b/);
+      const rating = ratingMatch ? Number(ratingMatch[1]) : 4.1;
+      const revMatch = text.match(/\(([\d,]+)\)/);
+      const reviews = revMatch ? Number(revMatch[1].replace(/,/g, "")) : 50;
+      const isFba = /prime|assured|fulfilled|fba/i.test(text);
+
+      const boughtMatch = text.match(/(\d+(?:\.\d+)?)(K)?\+?\s+bought in past month/i);
+      const badgeUnits = boughtMatch
+        ? Math.round(Number(boughtMatch[1]) * (boughtMatch[2] ? 1000 : 1))
+        : Math.max(25, Math.min(2400, Math.round(reviews * 1.4 + (isFba ? 120 : 40))));
+      const estRev = Math.round(badgeUnits * price);
+      const oppScore = Math.min(96, Math.round(45 + (price >= 499 ? 16 : 8) + (reviews < 350 ? 22 : 10) + (isFba ? 8 : 2)));
+
+      rows.push({ asin, title: title.slice(0, 75), price, rating, reviews, estMonthlyUnits: badgeUnits, estRevenue: estRev, oppScore, isFba });
+      if (rows.length >= 24) break;
+    }
+
+    const validPrices = rows.filter((r) => r.price > 0);
+    const avgPrice = validPrices.length ? Math.round(validPrices.reduce((s, r) => s + r.price, 0) / validPrices.length) : 0;
+    const totalSales = rows.reduce((s, r) => s + r.estMonthlyUnits, 0);
+    const totalRev = rows.reduce((s, r) => s + r.estRevenue, 0);
+
+    return { ok: true, host, count: rows.length, avgPrice, totalSales, totalRev, rows };
+  }
+
+  function extractProductDetails() {
+    const title =
+      document.querySelector("#productTitle, h1 span.VU-ZEz, h1")?.textContent?.trim() || document.title;
+    const bodyText = document.body.innerText || document.body.textContent || "";
+    const offscreenPrice =
+      document.querySelector("#corePriceDisplay_desktop_feature_div .a-price .a-offscreen, .a-price .a-offscreen, .Nx9bqj, [data-testid='product-price'], [itemprop='price']")?.textContent?.trim() || "";
+    const wholePrice =
+      document.querySelector("#corePriceDisplay_desktop_feature_div .a-price-whole, .a-price-whole")?.textContent?.trim() || "";
+    const domPriceMatch = (offscreenPrice || wholePrice).match(/([\d,]+(?:\.\d{1,2})?)/);
+    const priceMatch = bodyText.match(/(?:₹|Rs\.?|\$|£|AED)\s?([\d,]+(?:\.\d{1,2})?)/i);
+    const price = domPriceMatch
+      ? Number(domPriceMatch[1].replace(/,/g, ""))
+      : priceMatch
+        ? Number(priceMatch[1].replace(/,/g, ""))
+        : 0;
+    const bsrMatch = bodyText.match(/#([\d,]+)\s+in\s+[A-Za-z &]+/i);
+    const bsr = bsrMatch ? Number(bsrMatch[1].replace(/,/g, "")) : 0;
+    const asinMatch = location.pathname.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})/i);
+    const asin = asinMatch ? asinMatch[1].toUpperCase() : "";
+    const images = [...document.querySelectorAll("img")].filter((i) => i.naturalWidth >= 200).length;
+    return { ok: true, asin, title, price, bsr, url: location.href, images };
+  }
+
+  // Always register message listener (so dynamic script injection works on custom portals too!)
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg?.type === "panelAutofill" && msg.template) {
+      const count = autofillFromTemplate(msg.template);
+      sendResponse({ ok: true, filled: count });
+      return true;
+    }
+    if (msg?.type === "panelScanMarket") {
+      sendResponse(scanSearchResultsOnPage());
+      return true;
+    }
+    if (msg?.type === "panelExtract") {
+      sendResponse(extractProductDetails());
+      return true;
+    }
+    return false;
+  });
+
+  if (!showFloatingBadge || !document.body) return;
+
+  const btn = document.createElement("button");
+  btn.id = "sellerking-ext-fab";
+  btn.textContent = "👑 SellerKing";
+  btn.title = "Open SellerKing Universal Copilot";
+  Object.assign(btn.style, {
+    position: "fixed",
+    bottom: "18px",
+    right: "18px",
+    zIndex: "2147483640",
+    background: "#0f172a",
+    color: "#ffffff",
+    border: "2px solid #f0663b",
+    borderRadius: "9999px",
+    padding: "8px 14px",
+    fontSize: "12px",
+    fontWeight: "700",
+    fontFamily: "system-ui, sans-serif",
+    lineHeight: "1.3",
+    textTransform: "none",
+    letterSpacing: "normal",
+    minHeight: "0",
+    boxSizing: "border-box",
+    cursor: "pointer",
+    boxShadow: "0 8px 20px rgba(15,23,42,0.28)",
+  });
+
+  function toggleCopilotDrawer(tplList, filledCount) {
+    let drawer = document.getElementById("sellerking-ext-drawer");
+    if (drawer) {
+      drawer.remove();
+      return;
+    }
+    const details = extractProductDetails();
+    const scan = scanSearchResultsOnPage();
+    drawer = document.createElement("div");
+    drawer.id = "sellerking-ext-drawer";
+    Object.assign(drawer.style, {
+      position: "fixed",
+      bottom: "62px",
+      right: "18px",
+      width: "300px",
+      zIndex: "2147483641",
+      background: "#ffffff",
+      color: "#0f172a",
+      border: "1px solid #cbd5e1",
+      borderRadius: "16px",
+      padding: "12px",
+      fontSize: "12px",
+      fontFamily: "system-ui, sans-serif",
+      lineHeight: "1.4",
+      textTransform: "none",
+      boxSizing: "border-box",
+      boxShadow: "0 16px 36px rgba(15,23,42,0.24)",
+    });
+
+    const titleLen = (details.title || "").length;
+    const header = document.createElement("div");
+    header.style.cssText = "display:flex;justify-content:space-between;align-items:center;font-weight:800;margin-bottom:8px;";
+    header.textContent = "SellerKing Copilot";
+    const closeBtn = document.createElement("button");
+    closeBtn.textContent = "×";
+    closeBtn.style.cssText = "background:none;border:none;font-size:16px;cursor:pointer;color:#64748b;";
+    closeBtn.onclick = () => drawer.remove();
+    header.appendChild(closeBtn);
+    drawer.appendChild(header);
+
+    const meta = document.createElement("div");
+    meta.style.cssText = "background:#f8fafc;border-radius:10px;padding:8px;margin-bottom:8px;font-size:11px;line-height:1.45;";
+    meta.textContent = `${filledCount > 0 ? `✓ Autofilled ${filledCount} fields · ` : ""}Title: ${titleLen}/150 chars${details.price ? ` · ₹${details.price}` : ""}${details.bsr ? ` · BSR #${details.bsr}` : ""}${scan.count ? ` · ${scan.count} cards (Avg ₹${scan.avgPrice})` : ""}`;
+    drawer.appendChild(meta);
+
+    if (tplList.length) {
+      const sel = document.createElement("select");
+      sel.style.cssText = "width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:6px;font-size:11px;";
+      tplList.forEach((t, i) => {
+        const opt = document.createElement("option");
+        opt.value = String(i);
+        opt.textContent = t.title || t.sku || `Template ${i + 1}`;
+        sel.appendChild(opt);
+      });
+      drawer.appendChild(sel);
+
+      const fillBtn = document.createElement("button");
+      fillBtn.textContent = "⚡ Re-Autofill Selected SKU";
+      fillBtn.style.cssText = "width:100%;padding:7px;background:#f0663b;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;margin-bottom:6px;font-size:12px;line-height:1.3;min-height:0;box-sizing:border-box;text-transform:none;";
+      fillBtn.onclick = () => {
+        const c = autofillFromTemplate(tplList[Number(sel.value)] || tplList[0]);
+        fillBtn.textContent = `✓ Filled ${c} Fields`;
+      };
+      drawer.appendChild(fillBtn);
+    }
+
+    const decBtn = document.createElement("button");
+    decBtn.textContent = "🔍 Analyze in Sales Decoder";
+    decBtn.style.cssText = "width:100%;padding:7px;background:#0f172a;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;margin-bottom:6px;font-size:12px;line-height:1.3;min-height:0;box-sizing:border-box;text-transform:none;";
+    decBtn.onclick = async () => {
+      const st = await chrome.storage.local.get(["sellerkingAppUrl"]).catch(() => ({}));
+      const base = (st?.sellerkingAppUrl || "https://sellerking.free.je").replace(/\/$/, "");
+      const q = new URLSearchParams();
+      if (details.asin) q.set("asin", details.asin);
+      if (details.title) q.set("title", details.title.slice(0, 160));
+      if (details.price) q.set("price", String(details.price));
+      if (details.bsr) q.set("bsr", String(details.bsr));
+      window.open(`${base}/tools/sales-decoder?${q.toString()}`, "_blank", "noopener");
+    };
+    drawer.appendChild(decBtn);
+
+    const trendBtn = document.createElement("button");
+    trendBtn.textContent = "🌍 Country Trending Products";
+    trendBtn.style.cssText = "width:100%;padding:7px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;border-radius:8px;font-weight:700;cursor:pointer;font-size:12px;line-height:1.3;min-height:0;box-sizing:border-box;text-transform:none;";
+    trendBtn.onclick = async () => {
+      const st = await chrome.storage.local.get(["sellerkingAppUrl"]).catch(() => ({}));
+      const base = (st?.sellerkingAppUrl || "https://sellerking.free.je").replace(/\/$/, "");
+      window.open(`${base}/tools/country-trending-product-finder`, "_blank", "noopener");
+    };
+    drawer.appendChild(trendBtn);
+    document.body.appendChild(drawer);
+  }
+
+  btn.addEventListener("click", async () => {
+    const res = await chrome.runtime.sendMessage({ type: "getTemplates" }).catch(() => null);
+    const tplList = Array.isArray(res?.templates) ? res.templates : [];
+    const tpl = tplList[0];
+    let filled = 0;
+    if (tpl) {
+      filled = autofillFromTemplate(tpl);
+      if (filled > 0) {
+        btn.textContent = `✓ Filled ${filled} fields`;
+        setTimeout(() => (btn.textContent = "👑 SellerKing"), 2600);
+      }
+    } else {
+      const scan = scanSearchResultsOnPage();
+      if (scan.count > 0) {
+        btn.textContent = `📊 ${scan.count} items · Avg ₹${scan.avgPrice}`;
+        setTimeout(() => (btn.textContent = "👑 SellerKing"), 3500);
+      }
+    }
+    toggleCopilotDrawer(tplList, filled);
+  });
+
+  document.body.appendChild(btn);
+})();

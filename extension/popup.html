@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>SellerKing Unified Copilot</title>
+  <style>
+    body { font-family: system-ui, sans-serif; width: 356px; margin: 0; padding: 12px; background: #f8fafc; color: #0f172a; }
+    .hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .badge { background: #fff5f0; color: #c8471e; border: 1px solid #fed7aa; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; margin-bottom: 9px; }
+    .btn { width: 100%; padding: 7px 10px; border: none; border-radius: 9px; font-weight: 700; font-size: 12px; cursor: pointer; margin-top: 6px; }
+    .btn-primary { background: #0f172a; color: #fff; }
+    .btn-accent { background: #f0663b; color: #fff; }
+    .btn-ghost { background: #f1f5f9; color: #0f172a; }
+    select, input { width: 100%; box-sizing: border-box; padding: 6px; border-radius: 8px; border: 1px solid #cbd5e1; margin-top: 4px; font-size: 12px; }
+    .muted { font-size: 11px; color: #64748b; }
+    #status, #scanSummary, #trendStatus { font-size: 11px; margin-top: 6px; font-weight: 600; color: #047857; }
+    .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; max-height: 92px; overflow-y: auto; }
+    .chip { background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 99px; padding: 3px 8px; font-size: 11px; font-weight: 600; cursor: pointer; color: #0f172a; text-decoration: none; }
+    .chip:hover { border-color: #f0663b; background: #fff5f0; }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <strong>👑 SellerKing Unified Copilot</strong>
+    <span class="badge">v1.3.0 · 85 Tools</span>
+  </div>
+
+  <div class="card">
+    <div class="muted">1. Live Page Scanner (Amazon Bestsellers / Search / Flipkart / Meesho)</div>
+    <div id="tabTitle" style="font-size:12px;font-weight:700;margin-top:2px;word-break:break-word;">Detecting page...</div>
+    <div style="display:flex;gap:6px;">
+      <button id="btnScanPage" class="btn btn-primary" style="flex:1;">Scan Sales &amp; BSR</button>
+      <button id="btnExportCsv" class="btn btn-ghost" style="flex:1;" disabled>Export CSV</button>
+    </div>
+    <div id="scanSummary"></div>
+    <button id="btnExtract" class="btn btn-ghost">Decode Active Product in Sales Decoder</button>
+  </div>
+
+  <div class="card">
+    <div class="muted">2. Country Live Daily Trends &amp; Amazon Best Sellers (Zero API Key)</div>
+    <div style="display:flex;gap:6px;margin-top:4px;">
+      <select id="trendGeo" style="flex:1;margin-top:0;">
+        <option value="IN">India (amazon.in)</option>
+        <option value="US">USA (amazon.com)</option>
+        <option value="GB">UK (amazon.co.uk)</option>
+        <option value="AE">UAE (amazon.ae)</option>
+        <option value="DE">Germany (amazon.de)</option>
+        <option value="CA">Canada (amazon.ca)</option>
+        <option value="AU">Australia (amazon.com.au)</option>
+        <option value="SG">Singapore (amazon.sg)</option>
+        <option value="SA">Saudi (amazon.sa)</option>
+        <option value="JP">Japan (amazon.co.jp)</option>
+      </select>
+      <button id="btnLoadTrends" class="btn btn-primary" style="width:auto;margin-top:0;padding:6px 10px;">Load Today</button>
+    </div>
+    <div style="display:flex;gap:6px;">
+      <button id="btnOpenBestSellers" class="btn btn-accent" style="flex:1;">Amazon Best Sellers</button>
+      <button id="btnOpenTrendsTool" class="btn btn-ghost" style="flex:1;">Country Trends Tool</button>
+    </div>
+    <div id="trendStatus" class="muted"></div>
+    <div id="trendChips" class="chips"></div>
+  </div>
+
+  <div class="card">
+    <label class="muted" for="tplSelect">3. 1-Click Autofill Saved SKU Template</label>
+    <select id="tplSelect"><option value="">Loading templates...</option></select>
+    <button id="btnAutofill" class="btn btn-accent">Autofill Active Seller Form</button>
+    <div id="status"></div>
+  </div>
+
+  <div class="card">
+    <label class="muted" for="appUrl">SellerKing Web App URL</label>
+    <input id="appUrl" type="url" />
+    <div style="display:flex;gap:6px;margin-top:4px;">
+      <select id="quickTool" style="flex:1;margin-top:0;">
+        <option value="">Open All 85 Tools Hub</option>
+        <option value="/tools/country-trending-product-finder">Country Trends Finder</option>
+        <option value="/tools/label-cropper">Shipping Label Cropper</option>
+        <option value="/tools/dispatch-scan-checker">Dispatch Scan Checker</option>
+        <option value="/tools/ecommerce-price-profit-calculator-india">Profit &amp; Margin Calc</option>
+        <option value="/tools/gst-invoice-generator">GST Invoice Maker</option>
+        <option value="/tools/meesho-shipping-charge-reducer">Meesho Photo Optimizer</option>
+      </select>
+      <button id="btnOpenApp" class="btn btn-primary" style="width:auto;margin-top:0;padding:6px 12px;">Go</button>
+    </div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

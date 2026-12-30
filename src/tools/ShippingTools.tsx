@@ -1,0 +1,1721 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import JSZip from "jszip";
+import { Download, Video, Square, Camera, Search, CheckCircle2, AlertTriangle, ExternalLink, Save } from "lucide-react";
+import { COURIER_PARTNERS } from "../data/shippingData";
+import { calcVolumetric, resolveShippingZone, round2 } from "../engines/calculators";
+import { parseCodOrders } from "../engines/compliance";
+import {
+  downloadBlob,
+  downloadTextFile,
+  downloadWordHtml,
+  exportSheetsToXlsx,
+  parseCsvText,
+  readSpreadsheetFile,
+  toCsvString,
+} from "../engines/csvXlsx";
+import {
+  cropShippingLabelsPdf,
+  downloadPdfBytes,
+  drawSimpleStickerSheetPdf,
+  extractPdfPages,
+  toWinAnsiSafe,
+  type ExtractedPdfPage,
+  type LabelCropOptions,
+} from "../engines/pdfEngine";
+import { optimizeWarehouseLocations } from "../engines/reconcile";
+import {
+  SAMPLE_COD_CSV,
+  SAMPLE_WAREHOUSE_ROWS,
+  generateSampleLabelPdfFile,
+} from "../engines/samples";
+import { SampleDataBanner, trackToolCount } from "../components/ToolShell";
+import { loadDispatchHistory, loadSellerProfile, saveDispatchHistory, type DispatchHistoryRecord } from "../engines/sellerProfile";
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+
+function playScanBeep(kind: "ok" | "warn") {
+  try {
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = kind === "ok" ? "sine" : "sawtooth";
+    osc.frequency.value = kind === "ok" ? 880 : 240;
+    gain.gain.value = 0.08;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + (kind === "ok" ? 0.11 : 0.28));
+  } catch {}
+}
+
+/* =========================================================================
+ * 1. SHIPPING LABEL CROPPER
+ * ========================================================================= */
+export const LabelCropperTool: React.FC<{ defaultMarket?: "meesho" | "flipkart" | "amazon" }> = ({
+  defaultMarket = "meesho",
+}) => {
+  const vault = useMemo(() => loadSellerProfile(), []);
+  const [files, setFiles] = useState<File[]>([]);
+  const [market, setMarket] = useState<"meesho" | "flipkart" | "amazon">(defaultMarket);
+  const [printSize, setPrintSize] = useState<LabelCropOptions["printSize"]>("thermal_4x6");
+  const [sortBy, setSortBy] = useState<LabelCropOptions["sortBy"]>("courier_sku");
+  const [invoiceMode, setInvoiceMode] = useState<LabelCropOptions["invoiceMode"]>("none");
+  const [skuOverlay, setSkuOverlay] = useState(true);
+  const [reviewRequest, setReviewRequest] = useState(false);
+  const [storeQrUrl, setStoreQrUrl] = useState(() => (vault.phone ? `https://wa.me/91${vault.phone}` : ""));
+  const [cropMode, setCropMode] = useState<"auto" | "custom">("auto");
+  const [customBox, setCustomBox] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(`sk_crop_${defaultMarket}`) || "null");
+      if (saved) return saved;
+    } catch {}
+    return { topPct: 4, bottomPct: 50, leftPct: 4, rightPct: 4 };
+  });
+  const [presetSavedNote, setPresetSavedNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [result, setResult] = useState<{
+    labelPdf: Uint8Array;
+    invoicePdf: Uint8Array | null;
+    summary: { totalLabels: number; couriers: Record<string, number>; skus: Record<string, number> };
+  } | null>(null);
+
+  useEffect(() => {
+    setMarket(defaultMarket);
+  }, [defaultMarket]);
+
+  const handleFiles = (list: FileList | null) => {
+    if (!list) return;
+    setFiles(Array.from(list));
+    setResult(null);
+    setErr("");
+  };
+
+  const loadSample = async () => {
+    const f = await generateSampleLabelPdfFile();
+    setFiles([f]);
+    setResult(null);
+    setErr("");
+  };
+
+  const processPdfs = async () => {
+    if (!files.length) {
+      setErr("Upload at least one marketplace label PDF or click Load Sample PDF.");
+      return;
+    }
+    setBusy(true);
+    setErr("");
+    try {
+      const out = await cropShippingLabelsPdf(files, {
+        market,
+        printSize,
+        sortBy,
+        skuOverlay,
+        storeQrUrl,
+        reviewRequest,
+        invoiceMode,
+        cropMode,
+        customBox,
+      });
+      setResult(out);
+      trackToolCount("label-cropper");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Failed to crop label PDF.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <SampleDataBanner label="No label PDF handy? Load a 3-page sample Meesho/Flipkart label PDF." onLoadSample={loadSample} />
+      <div className="grid gap-5 lg:grid-cols-12">
+        <div className="card space-y-4 p-5 lg:col-span-5">
+          <div>
+            <label className="label">1. Marketplace Preset</label>
+            <div className="grid grid-cols-3 gap-2">
+              {(["meesho", "flipkart", "amazon"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMarket(m)}
+                  className={`btn text-xs uppercase ${market === m ? "btn-primary" : "btn-ghost"}`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="label">2. Upload Label PDF(s)</label>
+            <input
+              type="file"
+              accept="application/pdf"
+              multiple
+              onChange={(e) => handleFiles(e.target.files)}
+              className="input text-xs"
+            />
+            {files.length > 0 && (
+              <p className="mt-1 text-xs font-semibold text-emerald-700">
+                Loaded {files.length} file(s): {files.map((f) => f.name).join(", ")}
+              </p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">Output Print Size</label>
+              <select className="input" value={printSize} onChange={(e) => setPrintSize(e.target.value as LabelCropOptions["printSize"])}>
+                <option value="thermal_4x6">4×6 Thermal Roll</option>
+                <option value="thermal_3x5">3×5 Compact Thermal</option>
+                <option value="a4_4up">A4 Sheet (4-up)</option>
+              </select>
+            </div>
+            <div>
+              <label className="label">Sort Orders By</label>
+              <select className="input" value={sortBy} onChange={(e) => setSortBy(e.target.value as LabelCropOptions["sortBy"])}>
+                <option value="courier_sku">Courier → SKU</option>
+                <option value="sku">SKU Alphabetical</option>
+                <option value="courier">Courier Name</option>
+                <option value="original">Original Order</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">Invoice Split Mode</label>
+              <select className="input" value={invoiceMode} onChange={(e) => setInvoiceMode(e.target.value as LabelCropOptions["invoiceMode"])}>
+                <option value="none">Labels Only</option>
+                <option value="separate_a4">Separate Invoice A4</option>
+                <option value="separate_thermal">Separate Invoice 4×6</option>
+                <option value="after_label">After Each Label</option>
+                <option value="below_label">Below Label (Same Page)</option>
+              </select>
+            </div>
+            <div>
+              <label className="label">Crop Coordinates</label>
+              <select className="input" value={cropMode} onChange={(e) => setCropMode(e.target.value as "auto" | "custom")}>
+                <option value="auto">Auto Preset</option>
+                <option value="custom">Custom % Margins</option>
+              </select>
+            </div>
+          </div>
+
+          {cropMode === "custom" && (
+            <div className="space-y-2 rounded-xl bg-soft p-3 text-xs">
+              <div className="grid grid-cols-4 gap-2">
+                {(["topPct", "bottomPct", "leftPct", "rightPct"] as const).map((k) => (
+                  <div key={k}>
+                    <label className="block font-bold text-slate-600">{k.replace("Pct", " %")}</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={80}
+                      className="input mt-1 py-1.5 text-xs"
+                      value={customBox[k]}
+                      onChange={(e) => setCustomBox((b: typeof customBox) => ({ ...b, [k]: Number(e.target.value) }))}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => {
+                    localStorage.setItem(`sk_crop_${market}`, JSON.stringify(customBox));
+                    setPresetSavedNote(`Saved ${market} margin preset!`);
+                    setTimeout(() => setPresetSavedNote(""), 2000);
+                  }}
+                  className="btn btn-ghost py-1 text-[11px]"
+                >
+                  <Save className="h-3 w-3" /> Save {market} Crop Preset
+                </button>
+                {presetSavedNote && <span className="font-bold text-emerald-700">{presetSavedNote}</span>}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="label">Optional Store QR URL / WhatsApp Link</label>
+            <input
+              type="text"
+              className="input"
+              placeholder="https://wa.me/919876543210 or store URL"
+              value={storeQrUrl}
+              onChange={(e) => setStoreQrUrl(e.target.value)}
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-4 text-xs font-semibold text-slate-700">
+            <label className="inline-flex items-center gap-2">
+              <input type="checkbox" checked={skuOverlay} onChange={(e) => setSkuOverlay(e.target.checked)} />
+              Print SKU×Qty Ribbon
+            </label>
+            <label className="inline-flex items-center gap-2">
+              <input type="checkbox" checked={reviewRequest} onChange={(e) => setReviewRequest(e.target.checked)} />
+              Add "Thank You / 5★" Footer
+            </label>
+          </div>
+
+          {err && <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{err}</p>}
+
+          <button type="button" onClick={processPdfs} disabled={busy} className="btn btn-accent w-full">
+            {busy ? "Cropping & Sorting Labels..." : "Crop & Build Ready PDF"}
+          </button>
+        </div>
+
+        <div className="card p-5 lg:col-span-7">
+          <h3 className="text-base font-extrabold text-brand">Cropped Output & Dispatch Picklist</h3>
+          {!result ? (
+            <div className="mt-4 rounded-2xl border border-dashed border-line bg-soft/60 p-8 text-center text-sm text-muted">
+              Upload your marketplace shipping PDF(s) on the left and click <strong>Crop &amp; Build Ready PDF</strong>. All cropping runs 100% inside your browser.
+            </div>
+          ) : (
+            <div className="mt-4 space-y-5">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="rounded-2xl bg-soft p-3 text-center">
+                  <div className="text-xs font-bold text-muted">Total Labels</div>
+                  <div className="text-2xl font-black text-brand">{result.summary.totalLabels}</div>
+                </div>
+                <div className="rounded-2xl bg-soft p-3 text-center">
+                  <div className="text-xs font-bold text-muted">Couriers Found</div>
+                  <div className="text-2xl font-black text-brand">{Object.keys(result.summary.couriers).length}</div>
+                </div>
+                <div className="rounded-2xl bg-soft p-3 text-center">
+                  <div className="text-xs font-bold text-muted">Distinct SKUs</div>
+                  <div className="text-2xl font-black text-brand">{Object.keys(result.summary.skus).length}</div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => downloadPdfBytes(result.labelPdf, `${market}-cropped-labels.pdf`)}
+                  className="btn btn-primary"
+                >
+                  <Download className="h-4 w-4" /> Download Cropped Labels PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const zip = new JSZip();
+                    zip.file(`${market}-cropped-labels.pdf`, result.labelPdf);
+                    if (result.invoicePdf) zip.file(`${market}-tax-invoices.pdf`, result.invoicePdf);
+                    zip.file(
+                      `${market}-picklist.csv`,
+                      toCsvString([["SKU", "Qty"], ...Object.entries(result.summary.skus).map(([k, v]) => [k, v])]),
+                    );
+                    downloadBlob(await zip.generateAsync({ type: "blob" }), `${market}-dispatch-pack.zip`);
+                  }}
+                  className="btn btn-accent text-xs"
+                >
+                  <Download className="h-4 w-4" /> Complete Dispatch Pack (.zip)
+                </button>
+                {result.invoicePdf && (
+                  <button
+                    type="button"
+                    onClick={() => downloadPdfBytes(result.invoicePdf!, `${market}-tax-invoices.pdf`)}
+                    className="btn btn-ghost"
+                  >
+                    <Download className="h-4 w-4" /> Download Split Invoices PDF
+                  </button>
+                )}
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="rounded-2xl border border-line p-3.5">
+                  <div className="text-xs font-extrabold uppercase text-slate-500">Courier Breakdown</div>
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {Object.entries(result.summary.couriers).map(([k, v]) => (
+                      <li key={k} className="flex justify-between font-semibold">
+                        <span>{k}</span>
+                        <span className="text-accent-dark">{v}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="rounded-2xl border border-line p-3.5">
+                  <div className="text-xs font-extrabold uppercase text-slate-500">SKU Picklist</div>
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {Object.entries(result.summary.skus).map(([k, v]) => (
+                      <li key={k} className="flex justify-between font-semibold">
+                        <span className="truncate pr-2">{k}</span>
+                        <span className="text-brand">{v} pcs</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* =========================================================================
+ * 2. DAILY SHIPMENT REPORT
+ * ========================================================================= */
+export const ShipmentReportTool: React.FC = () => {
+  const [rows, setRows] = useState<Array<{ orderId: string; awb: string; courier: string; sku: string; qty: number; buyer: string }>>([]);
+  const [busy, setBusy] = useState(false);
+
+  const loadSample = async () => {
+    const f = await generateSampleLabelPdfFile();
+    const pages = await extractPdfPages(new Uint8Array(await f.arrayBuffer()));
+    setRows(
+      pages.map((p) => ({
+        orderId: p.orderId || `ORD-${p.pageNumber}`,
+        awb: p.awb || `AWB-${p.pageNumber}`,
+        courier: p.courier,
+        sku: p.sku,
+        qty: p.qty,
+        buyer: p.buyerName || "Customer",
+      })),
+    );
+    trackToolCount("shipment-report");
+  };
+
+  const handleFiles = async (list: FileList | null) => {
+    if (!list) return;
+    setBusy(true);
+    const out: typeof rows = [];
+    for (const file of Array.from(list)) {
+      if (file.name.toLowerCase().endsWith(".pdf")) {
+        const pages: ExtractedPdfPage[] = await extractPdfPages(new Uint8Array(await file.arrayBuffer()));
+        pages.forEach((p) =>
+          out.push({
+            orderId: p.orderId || `PG-${p.pageNumber}`,
+            awb: p.awb || "-",
+            courier: p.courier,
+            sku: p.sku,
+            qty: p.qty,
+            buyer: p.buyerName || "-",
+          }),
+        );
+      } else {
+        const parsed = await readSpreadsheetFile(file);
+        const grid = parsed.sheets[parsed.sheetNames[0]] || [];
+        for (let i = 1; i < grid.length; i++) {
+          const r = grid[i];
+          if (!r.some(Boolean)) continue;
+          out.push({
+            orderId: r[0] || `ROW-${i}`,
+            awb: r[1] || "-",
+            courier: r[2] || "Courier",
+            sku: r[3] || "SKU",
+            qty: Number(r[4]) || 1,
+            buyer: r[5] || "-",
+          });
+        }
+      }
+    }
+    setRows(out);
+    setBusy(false);
+    trackToolCount("shipment-report");
+  };
+
+  const courierSummary = useMemo(() => {
+    const map: Record<string, number> = {};
+    rows.forEach((r) => {
+      map[r.courier] = (map[r.courier] || 0) + 1;
+    });
+    return Object.entries(map);
+  }, [rows]);
+
+  const downloadHandoverPdf = async () => {
+    const doc = await PDFDocument.create();
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const reg = await doc.embedFont(StandardFonts.Helvetica);
+    const perPage = 35;
+    const totalPages = Math.max(1, Math.ceil(rows.length / perPage));
+    for (let pIdx = 0; pIdx < totalPages; pIdx++) {
+      const page = doc.addPage([595, 842]);
+      page.drawText("DAILY PICKUP HANDOVER MANIFEST", { x: 40, y: 795, size: 16, font: bold });
+      page.drawText(
+        toWinAnsiSafe(`Generated: ${new Date().toLocaleString("en-IN")} | Packets: ${rows.length} | Page ${pIdx + 1}/${totalPages}`),
+        { x: 40, y: 775, size: 10, font: reg },
+      );
+      let y = 740;
+      rows.slice(pIdx * perPage, (pIdx + 1) * perPage).forEach((r, i) => {
+        const lineNum = pIdx * perPage + i + 1;
+        page.drawText(
+          toWinAnsiSafe(`${lineNum}. ${r.courier} | AWB: ${r.awb} | Order: ${r.orderId} | SKU: ${r.sku} x${r.qty}`),
+          { x: 40, y, size: 9, font: reg },
+        );
+        y -= 17;
+      });
+      page.drawText("Pickup Executive Signature: ___________________     Time: _________", { x: 40, y: 50, size: 10, font: bold });
+    }
+    downloadPdfBytes(await doc.save(), "daily-handover-manifest.pdf");
+  };
+
+  return (
+    <div className="space-y-5">
+      <SampleDataBanner label="Load sample label PDF to auto-build a daily courier handover sheet." onLoadSample={loadSample} />
+      <div className="card space-y-4 p-5">
+        <label className="label">Upload Shipping Label PDF(s) or Marketplace Order CSV/XLSX</label>
+        <input type="file" multiple accept=".pdf,.csv,.xlsx,.xls" onChange={(e) => handleFiles(e.target.files)} className="input" />
+        {busy && <p className="text-xs font-semibold text-accent-dark">Extracting manifests...</p>}
+
+        {rows.length > 0 && (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-2">
+                {courierSummary.map(([c, cnt]) => (
+                  <span key={c} className="chip bg-sky-50 text-sky-900 ring-1 ring-sky-200">
+                    {c}: {cnt} pkts
+                  </span>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportSheetsToXlsx(
+                      {
+                        Manifest: [
+                          ["Order ID", "AWB", "Courier", "SKU", "Qty", "Customer"],
+                          ...rows.map((r) => [r.orderId, r.awb, r.courier, r.sku, r.qty, r.buyer]),
+                        ],
+                      },
+                      "daily-shipment-report.xlsx",
+                    )
+                  }
+                  className="btn btn-primary text-xs"
+                >
+                  <Download className="h-4 w-4" /> Excel (.xlsx)
+                </button>
+                <button type="button" onClick={downloadHandoverPdf} className="btn btn-accent text-xs">
+                  <Download className="h-4 w-4" /> Signed Handover PDF
+                </button>
+              </div>
+            </div>
+            <div className="overflow-x-auto rounded-xl border border-line">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-soft font-bold text-slate-700">
+                  <tr>
+                    <th className="p-2.5">Courier</th>
+                    <th className="p-2.5">AWB / Tracking</th>
+                    <th className="p-2.5">Order ID</th>
+                    <th className="p-2.5">SKU</th>
+                    <th className="p-2.5">Qty</th>
+                    <th className="p-2.5">Buyer</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {rows.map((r, i) => (
+                    <tr key={i}>
+                      <td className="p-2.5 font-bold">{r.courier}</td>
+                      <td className="p-2.5 font-mono">{r.awb}</td>
+                      <td className="p-2.5">{r.orderId}</td>
+                      <td className="p-2.5">{r.sku}</td>
+                      <td className="p-2.5">{r.qty}</td>
+                      <td className="p-2.5">{r.buyer}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/* =========================================================================
+ * 3. DISPATCH SCAN CHECKER
+ * ========================================================================= */
+export const DispatchScanCheckerTool: React.FC = () => {
+  const [manifestAwbs, setManifestAwbs] = useState<string[]>(["VLM908172635", "DLV445566778", "EKT112233445", "XPB998877661"]);
+  const [scanInput, setScanInput] = useState("");
+  const [scanErr, setScanErr] = useState("");
+  const [camActive, setCamActive] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [scans, setScans] = useState<Array<{ awb: string; status: "MATCHED" | "DUPLICATE" | "UNLISTED"; time: string }>>([]);
+  const [history, setHistory] = useState<DispatchHistoryRecord[]>(() => loadDispatchHistory());
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const camStreamRef = useRef<MediaStream | null>(null);
+
+  useEffect(() => {
+    return () => {
+      camStreamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  const handleScan = (raw?: string) => {
+    const code = (raw ?? scanInput).trim().toUpperCase();
+    if (!code) {
+      setScanErr("Type or scan an AWB barcode before submitting.");
+      if (soundEnabled) playScanBeep("warn");
+      return;
+    }
+    setScanErr("");
+    setScans((prev) => {
+      const already = prev.some((s) => s.awb === code);
+      const inManifest = manifestAwbs.includes(code);
+      const status: "MATCHED" | "DUPLICATE" | "UNLISTED" = already ? "DUPLICATE" : inManifest ? "MATCHED" : "UNLISTED";
+      if (soundEnabled) playScanBeep(status === "MATCHED" ? "ok" : "warn");
+      return [{ awb: code, status, time: new Date().toLocaleTimeString("en-IN") }, ...prev];
+    });
+    setScanInput("");
+    trackToolCount("dispatch-scan-checker");
+  };
+
+  useEffect(() => {
+    if (!camActive) return;
+    const BD = (window as unknown as { BarcodeDetector?: new (opts: { formats: string[] }) => { detect: (v: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>> } }).BarcodeDetector;
+    if (!BD) return;
+    const detector = new BD({ formats: ["code_128", "qr_code", "ean_13"] });
+    const timer = setInterval(async () => {
+      if (!videoRef.current || videoRef.current.readyState < 2) return;
+      try {
+        const codes = await detector.detect(videoRef.current);
+        if (codes[0]?.rawValue) {
+          handleScan(codes[0].rawValue);
+        }
+      } catch {}
+    }, 900);
+    return () => clearInterval(timer);
+  }, [camActive, manifestAwbs]);
+
+  const toggleCamera = async () => {
+    if (camActive) {
+      camStreamRef.current?.getTracks().forEach((t) => t.stop());
+      setCamActive(false);
+      return;
+    }
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      camStreamRef.current = s;
+      setCamActive(true);
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = s;
+          videoRef.current.play().catch(() => {});
+        }
+      }, 100);
+      setScanErr("");
+    } catch {
+      setScanErr("Camera unavailable or permission blocked — use USB scanner or Simulate Scan buttons.");
+    }
+  };
+
+  const downloadSignedHandoverPdf = async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([595, 842]);
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const reg = await doc.embedFont(StandardFonts.Helvetica);
+    page.drawText("DISPATCH SCAN CHECKER - SIGNED HANDOVER AUDIT", { x: 40, y: 795, size: 15, font: bold });
+    page.drawText(toWinAnsiSafe(`Timestamp: ${new Date().toLocaleString("en-IN")} | Manifest Total: ${manifestAwbs.length} | Matched: ${matchedSet.size} | Missing: ${missing.length}`), { x: 40, y: 774, size: 9, font: reg });
+    let y = 740;
+    scans.slice(0, 28).forEach((s, i) => {
+      page.drawText(toWinAnsiSafe(`${i + 1}. ${s.awb}  -  ${s.status}  (${s.time})`), { x: 40, y, size: 9.5, font: reg });
+      y -= 16;
+    });
+    if (missing.length > 0) {
+      y -= 12;
+      page.drawText(toWinAnsiSafe(`MISSING / UNSCANNED AWBs: ${missing.join(", ")}`), { x: 40, y, size: 9.5, font: bold });
+    }
+    page.drawText("Warehouse Dispatcher Sign: _____________________    Courier Pickup Sign: _____________________", { x: 40, y: 55, size: 9.5, font: bold });
+    downloadPdfBytes(await doc.save(), "dispatch-handover-signed.pdf");
+  };
+
+  const handleUpload = async (file: File | null) => {
+    if (!file) return;
+    if (file.name.toLowerCase().endsWith(".pdf")) {
+      const pages = await extractPdfPages(new Uint8Array(await file.arrayBuffer()));
+      const awbs = pages.map((p) => p.awb.toUpperCase()).filter(Boolean);
+      if (awbs.length) setManifestAwbs(Array.from(new Set(awbs)));
+    } else {
+      const parsed = await readSpreadsheetFile(file);
+      const grid = parsed.sheets[parsed.sheetNames[0]] || [];
+      const hdr = (grid[0] || []).map((c) => c.toLowerCase());
+      const col = Math.max(0, hdr.findIndex((h) => h.includes("awb") || h.includes("track") || h.includes("waybill")));
+      const awbs = grid.slice(1).map((r) => String(r[col] || "").trim().toUpperCase()).filter(Boolean);
+      if (awbs.length) setManifestAwbs(Array.from(new Set(awbs)));
+    }
+    setScans([]);
+  };
+
+  const matchedSet = new Set(scans.filter((s) => s.status === "MATCHED").map((s) => s.awb));
+  const missing = manifestAwbs.filter((a) => !matchedSet.has(a));
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-12">
+      <div className="card space-y-4 p-5 lg:col-span-5">
+        <div>
+          <label className="label">Load Manifest (PDF Labels or CSV/XLSX)</label>
+          <input type="file" accept=".pdf,.csv,.xlsx,.xls" onChange={(e) => handleUpload(e.target.files?.[0] || null)} className="input" />
+          <p className="mt-1 text-xs text-muted">Loaded AWBs ({manifestAwbs.length}): {manifestAwbs.slice(0, 6).join(", ")}</p>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleScan();
+          }}
+          className="space-y-2"
+        >
+          <label className="label">USB Barcode Scanner / Type AWB &amp; Press Enter</label>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              className="input font-mono"
+              placeholder="Scan AWB barcode..."
+              value={scanInput}
+              onChange={(e) => setScanInput(e.target.value)}
+            />
+            <button type="submit" className="btn btn-accent">Scan</button>
+            <button type="button" onClick={toggleCamera} className="btn btn-ghost text-xs">
+              <Camera className="h-3.5 w-3.5" /> {camActive ? "Stop Cam" : "Cam"}
+            </button>
+          </div>
+          {scanErr && <p className="text-xs font-semibold text-rose-600">{scanErr}</p>}
+          {camActive && <video ref={videoRef} muted playsInline className="mt-2 h-32 w-full rounded-xl bg-slate-900 object-cover" />}
+        </form>
+
+        <div className="flex flex-wrap gap-1.5">
+          {manifestAwbs.slice(0, 4).map((a) => (
+            <button key={a} type="button" onClick={() => handleScan(a)} className="btn btn-ghost py-1 text-xs font-mono">
+              Simulate Scan: {a}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 text-center text-xs">
+          <div className="rounded-xl bg-emerald-50 p-2.5 text-emerald-800">
+            <div className="font-bold">Matched</div>
+            <div className="text-lg font-black">{matchedSet.size}</div>
+          </div>
+          <div className="rounded-xl bg-amber-50 p-2.5 text-amber-800">
+            <div className="font-bold">Missing</div>
+            <div className="text-lg font-black">{missing.length}</div>
+          </div>
+          <div className="rounded-xl bg-rose-50 p-2.5 text-rose-800">
+            <div className="font-bold">Duplicate/Extra</div>
+            <div className="text-lg font-black">{scans.filter((s) => s.status !== "MATCHED").length}</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="card space-y-4 p-5 lg:col-span-7">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-extrabold text-brand">Live Scan Log &amp; Missing Packets</h3>
+          <div className="flex flex-wrap gap-2">
+            <label className="inline-flex items-center gap-1.5 rounded-xl border border-line px-2.5 py-1.5 text-xs font-bold">
+              <input type="checkbox" checked={soundEnabled} onChange={(e) => setSoundEnabled(e.target.checked)} /> Sound Beep
+            </label>
+            <button
+              type="button"
+              onClick={() =>
+                setHistory(
+                  saveDispatchHistory({
+                    totalManifest: manifestAwbs.length,
+                    matched: matchedSet.size,
+                    missing: missing.length,
+                    duplicateOrExtra: scans.filter((s) => s.status !== "MATCHED").length,
+                  }),
+                )
+              }
+              className="btn btn-ghost text-xs"
+            >
+              <Save className="h-3.5 w-3.5" /> Save Daily Log
+            </button>
+            <button type="button" onClick={downloadSignedHandoverPdf} className="btn btn-accent text-xs">
+              <Download className="h-4 w-4" /> Signed PDF
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                exportSheetsToXlsx(
+                  {
+                    Scanned: [["AWB", "Status", "Time"], ...scans.map((s) => [s.awb, s.status, s.time])],
+                    Missing: [["Missing AWB"], ...missing.map((m) => [m])],
+                  },
+                  "dispatch-scan-audit.xlsx",
+                )
+              }
+              className="btn btn-primary text-xs"
+            >
+              <Download className="h-4 w-4" /> Audit .xlsx
+            </button>
+          </div>
+        </div>
+
+        {missing.length > 0 && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            <strong>Pending / Missing Pickup Scan ({missing.length}):</strong> {missing.join(", ")}
+          </div>
+        )}
+
+        <div className="max-h-72 overflow-y-auto rounded-xl border border-line">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-soft font-bold">
+              <tr>
+                <th className="p-2.5">Time</th>
+                <th className="p-2.5">AWB</th>
+                <th className="p-2.5">Result</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {scans.map((s, i) => (
+                <tr key={i}>
+                  <td className="p-2.5 text-muted">{s.time}</td>
+                  <td className="p-2.5 font-mono font-bold">{s.awb}</td>
+                  <td className="p-2.5">
+                    <span
+                      className={`chip ${
+                        s.status === "MATCHED"
+                          ? "bg-emerald-50 text-emerald-700"
+                          : s.status === "DUPLICATE"
+                            ? "bg-amber-50 text-amber-700"
+                            : "bg-rose-50 text-rose-700"
+                      }`}
+                    >
+                      {s.status}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+              {scans.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="p-6 text-center text-muted">
+                    Ready for scans. Click any &quot;Simulate Scan&quot; pill or use your USB/Camera scanner.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {history.length > 0 && (
+          <div className="rounded-xl bg-soft p-3 text-xs">
+            <div className="mb-1.5 font-extrabold text-brand">Saved Dispatch Handover Logs ({history.length})</div>
+            <div className="grid gap-1.5 sm:grid-cols-2">
+              {history.slice(0, 4).map((h) => (
+                <div key={h.id} className="rounded-lg bg-white px-2.5 py-1.5 border border-line">
+                  <div className="font-bold text-slate-800">{h.createdAt}</div>
+                  <div className="text-muted">Matched {h.matched}/{h.totalManifest} · Missing {h.missing}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/* =========================================================================
+ * 4 & 5. PACKING VIDEO & RETURN UNPACKING VIDEO RECORDER
+ * ========================================================================= */
+const WatermarkVideoRecorder: React.FC<{
+  mode: "packing" | "return";
+}> = ({ mode }) => {
+  const [awb, setAwb] = useState(mode === "packing" ? "ORD-88201 / VLM908172635" : "RET-AWB-774122");
+  const [note, setNote] = useState(mode === "packing" ? "SKU: KURTI-BLU-M (Qty 1) Intact" : "Reason: Wrong / Damaged Item Received");
+  const [bitrateKbps, setBitrateKbps] = useState(700);
+  const [recording, setRecording] = useState(false);
+  const [clips, setClips] = useState<Array<{ awb: string; url: string; note: string; time: string }>>([]);
+  const [status, setStatus] = useState("Click Start Camera & Record (uses live webcam or demo canvas if offline).");
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const rafRef = useRef<number>(0);
+
+  useEffect(() => {
+    return () => {
+      cancelAnimationFrame(rafRef.current);
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  const startRecording = async () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let videoEl: HTMLVideoElement | null = null;
+    try {
+      const cam = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false });
+      streamRef.current = cam;
+      videoEl = document.createElement("video");
+      videoEl.srcObject = cam;
+      videoEl.muted = true;
+      await videoEl.play();
+      setStatus("Live camera + timestamp watermark recording...");
+    } catch {
+      setStatus("Camera unavailable/blocked — recording simulated timestamped proof feed.");
+    }
+
+    const ctx = canvas.getContext("2d")!;
+    const drawFrame = () => {
+      if (videoEl && videoEl.readyState >= 2) {
+        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+      } else {
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "bold 26px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(mode === "packing" ? "PACKING STATION PROOF CAM" : "RETURN UNBOXING PROOF CAM", canvas.width / 2, canvas.height / 2 - 15);
+        ctx.font = "16px monospace";
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(note, canvas.width / 2, canvas.height / 2 + 25);
+      }
+
+      // Burn-in forensic HUD strip
+      ctx.fillStyle = "rgba(15,23,42,0.82)";
+      ctx.fillRect(0, canvas.height - 62, canvas.width, 62);
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "left";
+      ctx.font = "bold 18px monospace";
+      ctx.fillText(`${mode === "packing" ? "ORDER/AWB" : "RETURN AWB"}: ${awb}`, 18, canvas.height - 34);
+      ctx.font = "14px monospace";
+      ctx.fillStyle = "#fbbf24";
+      ctx.fillText(`IST: ${new Date().toLocaleString("en-IN")} | ${note}`, 18, canvas.height - 12);
+
+      rafRef.current = requestAnimationFrame(drawFrame);
+    };
+    drawFrame();
+
+    const chunks: Blob[] = [];
+    const stream = canvas.captureStream(24);
+    const mr = new MediaRecorder(stream, {
+      mimeType: MediaRecorder.isTypeSupported("video/webm") ? "video/webm" : undefined,
+      videoBitsPerSecond: bitrateKbps * 1000,
+    });
+    mr.ondataavailable = (ev) => {
+      if (ev.data.size) chunks.push(ev.data);
+    };
+    mr.onstop = () => {
+      cancelAnimationFrame(rafRef.current);
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      const blob = new Blob(chunks, { type: "video/webm" });
+      const url = URL.createObjectURL(blob);
+      setClips((c) => [{ awb, note, url, time: new Date().toLocaleTimeString("en-IN") }, ...c]);
+      trackToolCount(mode === "packing" ? "packing-video-recorder" : "return-unpacking-video-recorder");
+    };
+    recorderRef.current = mr;
+    mr.start(500);
+    setRecording(true);
+  };
+
+  const stopRecording = () => {
+    recorderRef.current?.stop();
+    setRecording(false);
+    setStatus("Recording saved below. Ready for next parcel.");
+  };
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-12">
+      <div className="card space-y-4 p-5 lg:col-span-5">
+        <div>
+          <label className="label">{mode === "packing" ? "Order ID / AWB Barcode (Enter to Toggle Record)" : "Return AWB / Order ID (Enter to Toggle Record)"}</label>
+          <input
+            className="input font-mono"
+            value={awb}
+            onChange={(e) => setAwb(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (recording) stopRecording();
+                else startRecording();
+              }
+            }}
+          />
+        </div>
+        <div>
+          <label className="label">{mode === "packing" ? "Packed SKU & Quantity Note" : "Return Claim Observation"}</label>
+          <input className="input" value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+        <div>
+          <label className="label">Video Quality / Claim Size Limit</label>
+          <select className="input text-xs" value={bitrateKbps} onChange={(e) => setBitrateKbps(Number(e.target.value))}>
+            <option value={700}>Claim-Safe Compressed (~5 MB/min · Easy Portal Upload)</option>
+            <option value={1800}>High Clarity Evidence (~13 MB/min)</option>
+          </select>
+        </div>
+        <p className="text-xs font-medium text-muted">{status}</p>
+        <div className="flex gap-3">
+          {!recording ? (
+            <button type="button" onClick={startRecording} className="btn btn-accent flex-1">
+              <Camera className="h-4 w-4" /> Start {mode === "packing" ? "Packing" : "Unboxing"} Record
+            </button>
+          ) : (
+            <button type="button" onClick={stopRecording} className="btn btn-primary flex-1 bg-rose-600 hover:bg-rose-700">
+              <Square className="h-4 w-4" /> Stop &amp; Save Clip
+            </button>
+          )}
+        </div>
+        {mode === "return" && (
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() =>
+                downloadWordHtml(
+                  `<h2>SAFE-T / SPF Return Dispute Claim Summary</h2><p><strong>Return AWB:</strong> ${awb}</p><p><strong>Finding:</strong> ${note}</p><p><strong>Timestamp:</strong> ${new Date().toLocaleString("en-IN")}</p><p>Attached continuous 360-degree unpacking video showing intact courier seal prior to opening and defective/wrong item inside.</p>`,
+                  `claim-${awb}.doc`,
+                  "Return Claim Evidence Summary",
+                )
+              }
+              className="btn btn-ghost w-full text-xs"
+            >
+              <Download className="h-4 w-4" /> Download SAFE-T / SPF Claim Doc
+            </button>
+            <Link
+              to={`/tools/ticket-writer?orderId=${encodeURIComponent(awb)}&category=return&issue=${encodeURIComponent(note)}`}
+              className="btn btn-primary w-full text-xs"
+            >
+              Draft Formal Claim Ticket Using This AWB
+            </Link>
+          </div>
+        )}
+      </div>
+
+      <div className="card space-y-4 p-5 lg:col-span-7">
+        <canvas ref={canvasRef} width={720} height={405} className="w-full rounded-2xl border border-line bg-slate-900" />
+        <div className="space-y-2">
+          <h3 className="text-sm font-extrabold text-brand flex items-center gap-1.5">
+            <Video className="h-4 w-4 text-accent" /> Recorded Evidence Clips ({clips.length})
+          </h3>
+          {clips.map((c, idx) => (
+            <div key={idx} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3 text-xs">
+              <div>
+                <div className="font-bold text-brand">{c.awb}</div>
+                <div className="text-muted">{c.note} · {c.time}</div>
+              </div>
+              <a href={c.url} download={`${mode}-${c.awb.replace(/[^a-z0-9]/gi, "_")}.webm`} className="btn btn-primary py-1.5 text-xs">
+                <Download className="h-3.5 w-3.5" /> Download .webm
+              </a>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const PackingVideoRecorderTool: React.FC = () => <WatermarkVideoRecorder mode="packing" />;
+export const ReturnUnpackingVideoTool: React.FC = () => <WatermarkVideoRecorder mode="return" />;
+
+/* =========================================================================
+ * 6. WAREHOUSE LOCATION OPTIMISER
+ * ========================================================================= */
+export const WarehouseOptimiserTool: React.FC = () => {
+  const [rows, setRows] = useState<string[][]>(SAMPLE_WAREHOUSE_ROWS);
+  const [hubCount, setHubCount] = useState(2);
+
+  const analysis = useMemo(() => optimizeWarehouseLocations(rows, hubCount), [rows, hubCount]);
+
+  const handleUpload = async (file: File | null) => {
+    if (!file) return;
+    const parsed = await readSpreadsheetFile(file);
+    setRows(parsed.sheets[parsed.sheetNames[0]] || []);
+    trackToolCount("ecommerce-warehouse-location-optimisation");
+  };
+
+  return (
+    <div className="space-y-5">
+      <SampleDataBanner label="Loaded 8 regional sample orders. Upload your order CSV/XLSX to analyze all pincodes." onLoadSample={() => setRows(SAMPLE_WAREHOUSE_ROWS)} />
+      <div className="card space-y-4 p-5">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="label">Upload Order Export (CSV/XLSX with Pincode column)</label>
+            <input type="file" accept=".csv,.xlsx,.xls" onChange={(e) => handleUpload(e.target.files?.[0] || null)} className="input" />
+          </div>
+          <div>
+            <label className="label">Number of Fulfillment Warehouses</label>
+            <select className="input" value={hubCount} onChange={(e) => setHubCount(Number(e.target.value))}>
+              <option value={1}>1 Central Warehouse</option>
+              <option value={2}>2 Regional Hubs</option>
+              <option value={3}>3 Multi-Zone Hubs (FBA/FBF)</option>
+            </select>
+          </div>
+        </div>
+
+        {analysis && (
+          <div className="space-y-4">
+            <div className="grid gap-3 md:grid-cols-3">
+              {analysis.recommendedHubs.map((h, i) => (
+                <div key={h.city} className="rounded-2xl border border-accent/30 bg-cream/60 p-4">
+                  <div className="text-xs font-extrabold uppercase text-accent-dark">Recommended Hub #{i + 1}</div>
+                  <div className="mt-1 text-lg font-black text-brand">{h.city}</div>
+                  <div className="mt-1 text-xs text-slate-700">
+                    Local Zone Match: <strong>{h.localCount} orders ({h.sharePct}%)</strong>
+                  </div>
+                  <div className="text-xs font-bold text-emerald-700">Est. freight saving: ₹{h.estSavings.toLocaleString("en-IN")}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-line">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-soft font-bold">
+                  <tr>
+                    <th className="p-2.5">City Hub</th>
+                    <th className="p-2.5">Region</th>
+                    <th className="p-2.5">In-Zone Orders</th>
+                    <th className="p-2.5">Share %</th>
+                    <th className="p-2.5">Est. Saving</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {analysis.allHubs.map((h) => (
+                    <tr key={h.city}>
+                      <td className="p-2.5 font-bold">{h.city}</td>
+                      <td className="p-2.5">{h.region}</td>
+                      <td className="p-2.5">{h.localCount}</td>
+                      <td className="p-2.5">{h.sharePct}%</td>
+                      <td className="p-2.5 font-semibold text-emerald-700">₹{h.estSavings.toLocaleString("en-IN")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/* =========================================================================
+ * 7. COURIER SLIP & SPEED POST MAKER
+ * ========================================================================= */
+export const CourierSlipMakerTool: React.FC = () => {
+  const [sender, setSender] = useState("SellerKing Brand Hub\nPlot 18 Okhla Phase II, New Delhi 110020\nPh: 9876543210");
+  const [bulkAddresses, setBulkAddresses] = useState(
+    "Asha Verma | Flat 4B MG Road, Near SBI, Pune 411001 | 9876543210 | COD Rs. 599 | 450g\nRahul Sharma | H.No 19 Sec 14, Gurugram 122001 | 9123456780 | PREPAID | 350g",
+  );
+  const [courierType, setCourierType] = useState("INDIA POST SPEED POST");
+  const [layout, setLayout] = useState<"a4_4up" | "thermal_100x50">("a4_4up");
+
+  const generatePdf = async () => {
+    const senderLines = sender.split("\n").map((s) => s.trim()).filter(Boolean);
+    const recipients = bulkAddresses.split("\n").map((s) => s.trim()).filter(Boolean);
+    const items = recipients.map((line, i) => {
+      const [name = "Receiver", addr = "", phone = "", mode = "PREPAID", wt = "500g"] = line.split("|").map((x) => x.trim());
+      return {
+        lines: [
+          `${courierType}  [${mode}]  Wt: ${wt}`,
+          `TO: ${name} (${phone})`,
+          addr.slice(0, 52),
+          addr.slice(52, 104),
+          `FROM: ${senderLines[0] || "Seller"} | ${senderLines[2] || ""}`,
+          `Slip #${i + 1}`,
+        ].filter(Boolean),
+      };
+    });
+    const bytes = await drawSimpleStickerSheetPdf(items, layout);
+    downloadPdfBytes(bytes, "courier-address-slips.pdf");
+    trackToolCount("courier-slip-maker");
+  };
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-12">
+      <div className="card space-y-4 p-5 lg:col-span-6">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="label">Service Header</label>
+            <input className="input" value={courierType} onChange={(e) => setCourierType(e.target.value)} />
+          </div>
+          <div>
+            <label className="label">Sheet Layout</label>
+            <select className="input" value={layout} onChange={(e) => setLayout(e.target.value as "a4_4up" | "thermal_100x50")}>
+              <option value="a4_4up">A4 4-up Parcel Slips</option>
+              <option value="thermal_100x50">Thermal 100×50 mm</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label className="label">From (Sender Address)</label>
+          <textarea rows={3} className="input" value={sender} onChange={(e) => setSender(e.target.value)} />
+        </div>
+        <div>
+          <label className="label">To Recipients (1 per line: Name | Address | Phone | Mode | Weight)</label>
+          <textarea rows={6} className="input font-mono text-xs" value={bulkAddresses} onChange={(e) => setBulkAddresses(e.target.value)} />
+        </div>
+        <button type="button" onClick={generatePdf} className="btn btn-accent w-full">
+          <Download className="h-4 w-4" /> Generate &amp; Download Parcel Slips PDF
+        </button>
+      </div>
+
+      <div className="card p-5 lg:col-span-6">
+        <h3 className="text-sm font-extrabold text-brand">Live Parcel Slip Preview</h3>
+        <div className="mt-4 space-y-3">
+          {bulkAddresses.split("\n").filter(Boolean).slice(0, 3).map((line, i) => {
+            const [name = "", addr = "", phone = "", mode = "PREPAID", wt = "500g"] = line.split("|").map((x) => x.trim());
+            return (
+              <div key={i} className="rounded-2xl border-2 border-brand p-4 text-xs">
+                <div className="flex items-center justify-between border-b border-line pb-2 font-black">
+                  <span>{courierType}</span>
+                  <span className="rounded bg-brand px-2 py-0.5 text-white">{mode} · {wt}</span>
+                </div>
+                <div className="mt-2 font-bold text-slate-900">TO: {name} {phone && `(${phone})`}</div>
+                <div className="text-slate-600">{addr}</div>
+                <div className="mt-2 border-t border-dashed border-line pt-1.5 text-[11px] text-muted">
+                  FROM: {sender.replace(/\n/g, " · ")}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* =========================================================================
+ * 8. SHIPPING RATE CALCULATOR
+ * ========================================================================= */
+export const ShippingRateCalculatorTool: React.FC = () => {
+  const [originPin, setOriginPin] = useState("110020");
+  const [destPin, setDestPin] = useState("400001");
+  const [weightG, setWeightG] = useState(500);
+  const [codOrder, setCodOrder] = useState(true);
+  const [orderValue, setOrderValue] = useState(699);
+  const [partnerFilter, setPartnerFilter] = useState<"all" | "aggregator" | "courier">("all");
+
+  const zone = useMemo(() => resolveShippingZone(originPin.padEnd(6, "0"), destPin.padEnd(6, "0")), [originPin, destPin]);
+  const slabs = Math.max(1, Math.ceil(Math.max(1, weightG) / 500));
+
+  const quotes = useMemo(() => {
+    return COURIER_PARTNERS.filter((c) => partnerFilter === "all" || c.kind === partnerFilter)
+      .map((c) => {
+        const fwd = round2((c.base500g + (slabs - 1) * c.add500g) * zone.multiplier);
+        const codFee = codOrder ? Math.max(c.codFlat, round2((Math.max(0, orderValue) * c.codPct) / 100)) : 0;
+        const gst = round2((fwd + codFee) * 0.18);
+        return { name: c.name, kind: c.kind, fwd, codFee, gst, total: round2(fwd + codFee + gst) };
+      })
+      .sort((a, b) => a.total - b.total);
+  }, [slabs, zone.multiplier, codOrder, orderValue, partnerFilter]);
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-12">
+      <div className="card space-y-4 p-5 lg:col-span-4">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="label">Pickup Pincode</label>
+            <input className="input font-mono" maxLength={6} value={originPin} onChange={(e) => setOriginPin(e.target.value.replace(/\D/g, ""))} />
+          </div>
+          <div>
+            <label className="label">Delivery Pincode</label>
+            <input className="input font-mono" maxLength={6} value={destPin} onChange={(e) => setDestPin(e.target.value.replace(/\D/g, ""))} />
+          </div>
+        </div>
+        <div>
+          <label className="label">Dead / Volumetric Weight (grams)</label>
+          <input type="number" className="input" min={50} step={50} value={weightG} onChange={(e) => setWeightG(Number(e.target.value))} />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="label">Order Value (₹)</label>
+            <input type="number" className="input" value={orderValue} onChange={(e) => setOrderValue(Number(e.target.value))} />
+          </div>
+          <div>
+            <label className="label">Payment Mode</label>
+            <select className="input" value={codOrder ? "cod" : "pre"} onChange={(e) => setCodOrder(e.target.value === "cod")}>
+              <option value="cod">Cash on Delivery</option>
+              <option value="pre">Prepaid</option>
+            </select>
+          </div>
+        </div>
+        <div className="rounded-2xl bg-cream p-3.5 text-xs">
+          <div className="font-bold text-accent-dark">Resolved Shipping Zone</div>
+          <div className="mt-1 text-base font-black text-brand">{zone.zone}</div>
+          <div className="text-muted">Billing slab: {slabs * 500}g ({slabs}× 500g slab) · Zone ×{zone.multiplier}</div>
+        </div>
+      </div>
+
+      <div className="card p-5 lg:col-span-8">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-extrabold text-brand">Estimated Partner Rates ({quotes.length} partners incl. 18% GST)</h3>
+          <div className="flex gap-1.5">
+            {(["all", "aggregator", "courier"] as const).map((k) => (
+              <button key={k} type="button" onClick={() => setPartnerFilter(k)} className={`btn py-1 text-xs capitalize ${partnerFilter === k ? "btn-primary" : "btn-ghost"}`}>
+                {k === "all" ? "All" : `${k}s`}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="max-h-96 overflow-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-soft font-bold">
+              <tr>
+                <th className="p-2.5">Partner</th>
+                <th className="p-2.5">Type</th>
+                <th className="p-2.5">Forward ₹</th>
+                <th className="p-2.5">COD Fee ₹</th>
+                <th className="p-2.5">GST 18%</th>
+                <th className="p-2.5">Total ₹</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {quotes.map((q) => (
+                <tr key={q.name}>
+                  <td className="p-2.5 font-bold">{q.name}</td>
+                  <td className="p-2.5 uppercase text-muted">{q.kind}</td>
+                  <td className="p-2.5">₹{q.fwd}</td>
+                  <td className="p-2.5">₹{q.codFee}</td>
+                  <td className="p-2.5">₹{q.gst}</td>
+                  <td className="p-2.5 font-black text-brand">₹{q.total}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* =========================================================================
+ * 9. COURIER & AGGREGATOR COMPARISON (25 Aggregators + 18 Direct Couriers)
+ * ========================================================================= */
+export const CourierComparisonTool: React.FC = () => {
+  const [kind, setKind] = useState<"all" | "aggregator" | "courier">("all");
+  const [search, setSearch] = useState("");
+  const [weightG, setWeightG] = useState(500);
+  const slabs = Math.max(1, Math.ceil(weightG / 500));
+
+  const list = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return COURIER_PARTNERS.filter((c) => {
+      if (kind !== "all" && c.kind !== kind) return false;
+      if (!q) return true;
+      return c.name.toLowerCase().includes(q) || c.bestFor.toLowerCase().includes(q);
+    });
+  }, [kind, search]);
+
+  return (
+    <div className="card space-y-4 p-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex gap-2">
+          {(["all", "aggregator", "courier"] as const).map((k) => (
+            <button key={k} type="button" onClick={() => setKind(k)} className={`btn text-xs capitalize ${kind === k ? "btn-primary" : "btn-ghost"}`}>
+              {k === "all" ? `All (${COURIER_PARTNERS.length})` : `${k}s (${COURIER_PARTNERS.filter((p) => p.kind === k).length})`}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <div className="relative">
+            <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+            <input className="input pl-9 text-xs" placeholder="Filter courier or feature..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
+          <select className="input w-44 text-xs" value={weightG} onChange={(e) => setWeightG(Number(e.target.value))}>
+            <option value={500}>Estimate for 500g</option>
+            <option value={1000}>Estimate for 1 kg</option>
+            <option value={2000}>Estimate for 2 kg</option>
+            <option value={5000}>Estimate for 5 kg</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="overflow-x-auto rounded-xl border border-line">
+        <table className="w-full text-left text-xs">
+          <thead className="bg-soft font-bold text-slate-700">
+            <tr>
+              <th className="p-2.5">Partner</th>
+              <th className="p-2.5">Category</th>
+              <th className="p-2.5">500g Base</th>
+              <th className="p-2.5">Est. {weightG >= 1000 ? `${weightG / 1000}kg` : `${weightG}g`}</th>
+              <th className="p-2.5">COD Charge</th>
+              <th className="p-2.5">COD Cycle</th>
+              <th className="p-2.5">Min Recharge</th>
+              <th className="p-2.5">Best For</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {list.map((c) => (
+              <tr key={c.name} className="hover:bg-soft/40">
+                <td className="p-2.5 font-extrabold text-brand">{c.name}</td>
+                <td className="p-2.5 capitalize">{c.kind}</td>
+                <td className="p-2.5">₹{c.base500g}</td>
+                <td className="p-2.5 font-bold text-accent-dark">₹{c.base500g + (slabs - 1) * c.add500g}</td>
+                <td className="p-2.5">₹{c.codFlat} / {c.codPct}%</td>
+                <td className="p-2.5 font-semibold">{c.remittance}</td>
+                <td className="p-2.5">{c.minRecharge}</td>
+                <td className="p-2.5 text-muted">{c.bestFor}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
+
+/* =========================================================================
+ * 10. VOLUMETRIC WEIGHT CALCULATOR
+ * ========================================================================= */
+export const VolumetricWeightTool: React.FC = () => {
+  const [unit, setUnit] = useState<"cm" | "in">("cm");
+  const [l, setL] = useState(32);
+  const [b, setB] = useState(24);
+  const [h, setH] = useState(14);
+  const [deadG, setDeadG] = useState(750);
+  const [divisor, setDivisor] = useState(5000);
+  const [boxes, setBoxes] = useState(1);
+
+  const res = useMemo(() => calcVolumetric(l, b, h, unit, deadG, divisor, boxes), [l, b, h, unit, deadG, divisor, boxes]);
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-12">
+      <div className="card space-y-4 p-5 lg:col-span-5">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="label">Unit</label>
+            <select className="input" value={unit} onChange={(e) => setUnit(e.target.value as "cm" | "in")}>
+              <option value="cm">Centimeters (cm)</option>
+              <option value="in">Inches (in)</option>
+            </select>
+          </div>
+          <div>
+            <label className="label">Courier Divisor</label>
+            <select className="input" value={divisor} onChange={(e) => setDivisor(Number(e.target.value))}>
+              <option value={5000}>Standard E-Com (/5000)</option>
+              <option value={4500}>Strict Air (/4500)</option>
+              <option value={4000}>Express (/4000)</option>
+              <option value={27000}>B2B Surface CFT (/27000)</option>
+            </select>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <div><label className="label">Length</label><input type="number" className="input" value={l} onChange={(e) => setL(Number(e.target.value))} /></div>
+          <div><label className="label">Breadth</label><input type="number" className="input" value={b} onChange={(e) => setB(Number(e.target.value))} /></div>
+          <div><label className="label">Height</label><input type="number" className="input" value={h} onChange={(e) => setH(Number(e.target.value))} /></div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div><label className="label">Actual Dead Weight (g)</label><input type="number" className="input" value={deadG} onChange={(e) => setDeadG(Number(e.target.value))} /></div>
+          <div><label className="label">Carton Boxes</label><input type="number" min={1} className="input" value={boxes} onChange={(e) => setBoxes(Number(e.target.value))} /></div>
+        </div>
+      </div>
+
+      <div className="card grid gap-4 p-5 sm:grid-cols-2 lg:col-span-7">
+        <div className="rounded-2xl bg-soft p-4">
+          <div className="text-xs font-bold text-muted">Volumetric Weight / Box</div>
+          <div className="mt-1 text-2xl font-black text-brand">{res.volKg} kg</div>
+        </div>
+        <div className="rounded-2xl bg-soft p-4">
+          <div className="text-xs font-bold text-muted">Actual Dead Weight / Box</div>
+          <div className="mt-1 text-2xl font-black text-brand">{res.deadKg} kg</div>
+        </div>
+        <div className="rounded-2xl bg-cream p-4 ring-1 ring-accent/30">
+          <div className="text-xs font-bold text-accent-dark">Courier Billed Slab (500g steps)</div>
+          <div className="mt-1 text-3xl font-black text-brand">{res.roundedSlabKg} kg</div>
+          <div className="mt-1 text-xs text-slate-700">Exact higher weight: {res.chargeableKg} kg · {res.cft} CFT</div>
+        </div>
+        <div className="rounded-2xl bg-brand p-4 text-white">
+          <div className="text-xs font-bold text-slate-300">Total Chargeable ({boxes} boxes)</div>
+          <div className="mt-1 text-3xl font-black text-accent">{res.totalChargeableKg} kg</div>
+          <div className="mt-1 text-xs text-slate-300">
+            {res.volKg > res.deadKg ? "Warning: Volumetric weight exceeds actual scale weight — trim box void!" : "Good: Dead weight dominates (no dimensional penalty)."}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* =========================================================================
+ * 11. ADDRESS & PINCODE CHECKER
+ * ========================================================================= */
+export const AddressPincodeCheckerTool: React.FC = () => {
+  const [raw, setRaw] = useState(SAMPLE_COD_CSV);
+
+  const parsed = useMemo(() => parseCodOrders(raw), [raw]);
+
+  return (
+    <div className="space-y-4">
+      <SampleDataBanner label="Sample orders loaded with missing pincode & duplicate number detection." onLoadSample={() => setRaw(SAMPLE_COD_CSV)} />
+      <div className="grid gap-5 lg:grid-cols-12">
+        <div className="card space-y-3 p-5 lg:col-span-5">
+          <label className="label">Paste Order CSV/TSV or Upload Spreadsheet</label>
+          <input
+            type="file"
+            accept=".csv,.xlsx,.xls"
+            className="input text-xs"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              const s = await readSpreadsheetFile(f);
+              setRaw(toCsvString(s.sheets[s.sheetNames[0]] || []));
+            }}
+          />
+          <textarea rows={9} className="input font-mono text-xs" value={raw} onChange={(e) => setRaw(e.target.value)} />
+        </div>
+        <div className="card space-y-4 p-5 lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base font-extrabold text-brand">Address &amp; RTO Risk Audit ({parsed.orders.length} rows)</h3>
+            <button
+              type="button"
+              onClick={() =>
+                exportSheetsToXlsx(
+                  {
+                    Audit: [
+                      ["Order", "Name", "Phone", "Address", "Risk Flags"],
+                      ...parsed.orders.map((o) => [o.order, o.name, o.phone, o.address, o.issues.join("; ") || "CLEAN"]),
+                    ],
+                  },
+                  "address-rto-audit.xlsx",
+                )
+              }
+              className="btn btn-primary text-xs"
+            >
+              <Download className="h-4 w-4" /> Export Audit .xlsx
+            </button>
+          </div>
+          {parsed.error ? (
+            <p className="text-sm text-rose-600">{parsed.error}</p>
+          ) : (
+            <div className="space-y-2">
+              {parsed.orders.map((o) => (
+                <div key={o.id} className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-line p-3 text-xs">
+                  <div>
+                    <div className="font-bold text-brand">{o.order} · {o.name} ({o.phone})</div>
+                    <div className="text-muted">{o.address}</div>
+                  </div>
+                  {o.issues.length ? (
+                    <span className="chip bg-rose-50 text-rose-700">
+                      <AlertTriangle className="h-3 w-3" /> {o.issues.join(" · ")}
+                    </span>
+                  ) : (
+                    <span className="chip bg-emerald-50 text-emerald-700">
+                      <CheckCircle2 className="h-3 w-3" /> Dispatch Safe
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* =========================================================================
+ * 12. COD ORDER CONFIRMATION TOOL
+ * ========================================================================= */
+export const CodConfirmationTool: React.FC = () => {
+  const vault = useMemo(() => loadSellerProfile(), []);
+  const [raw, setRaw] = useState(SAMPLE_COD_CSV);
+  const [lang, setLang] = useState<"hinglish" | "hindi" | "english">("hinglish");
+  const [storeName, setStoreName] = useState(() => vault.companyName);
+  const [statuses, setStatuses] = useState<Record<string, "Pending" | "Confirmed" | "Cancelled">>({});
+  const [filter, setFilter] = useState<"all" | "valid" | "issues">("all");
+
+  const parsed = useMemo(() => parseCodOrders(raw), [raw]);
+
+  const buildMsg = (o: ReturnType<typeof parseCodOrders>["orders"][0]) => {
+    const amt = o.amount ? `₹${o.amount}` : "COD";
+    if (lang === "hindi") {
+      return `नमस्ते ${o.name || "जी"}, ${storeName} से आपका ${amt} का Cash on Delivery ऑर्डर ${o.order} (${o.item || "पार्सल"}) कन्फर्म करने के लिए कृपया YES लिखकर भेजें। पता: ${o.address}`;
+    }
+    if (lang === "english") {
+      return `Hi ${o.name || "Customer"}, please reply YES to confirm your ${storeName} COD order ${o.order} (${o.item || "parcel"}) for ${amt} to: ${o.address}`;
+    }
+    return `Hi ${o.name || "ji"}, ${storeName} se aapka ${amt} ka COD order ${o.order} (${o.item || "parcel"}) confirm karne ke liye please YES reply karein. Delivery address: ${o.address}`;
+  };
+
+  const visibleOrders = parsed.orders.filter((o) => {
+    if (filter === "valid") return o.issues.length === 0;
+    if (filter === "issues") return o.issues.length > 0;
+    return true;
+  });
+
+  return (
+    <div className="space-y-4">
+      <SampleDataBanner label="Sample COD orders loaded (prepaid rows auto-skipped). Paste Shopify/WooCommerce CSV or upload XLSX." onLoadSample={() => setRaw(SAMPLE_COD_CSV)} />
+      <div className="card space-y-4 p-5">
+        <div className="grid gap-3 md:grid-cols-4">
+          <div>
+            <label className="label">Store Name</label>
+            <input className="input" value={storeName} onChange={(e) => setStoreName(e.target.value)} />
+          </div>
+          <div>
+            <label className="label">Message Language</label>
+            <select className="input" value={lang} onChange={(e) => setLang(e.target.value as "hinglish" | "hindi" | "english")}>
+              <option value="hinglish">Hinglish</option>
+              <option value="hindi">Hindi (हिंदी)</option>
+              <option value="english">English</option>
+            </select>
+          </div>
+          <div>
+            <label className="label">Filter Queue</label>
+            <select className="input" value={filter} onChange={(e) => setFilter(e.target.value as "all" | "valid" | "issues")}>
+              <option value="all">All COD Orders ({parsed.orders.length})</option>
+              <option value="valid">Valid Numbers Only</option>
+              <option value="issues">Risky / Issues Only</option>
+            </select>
+          </div>
+          <div>
+            <label className="label">Upload CSV/XLSX</label>
+            <input
+              type="file"
+              accept=".csv,.xlsx,.xls"
+              className="input text-xs"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                const s = await readSpreadsheetFile(f);
+                setRaw(toCsvString(s.sheets[s.sheetNames[0]] || []));
+                trackToolCount("cod-confirmation-tool");
+              }}
+            />
+          </div>
+        </div>
+
+        <textarea rows={4} className="input font-mono text-xs" value={raw} onChange={(e) => setRaw(e.target.value)} />
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-muted">Prepaid rows skipped: {parsed.prepaidSkipped}</span>
+          <button
+            type="button"
+            onClick={() =>
+              downloadTextFile(
+                toCsvString([
+                  ["Order", "Name", "Phone", "Amount", "Address", "ReplyStatus", "Flags"],
+                  ...parsed.orders.map((o) => [o.order, o.name, o.phone, o.amount, o.address, statuses[o.id] || "Pending", o.issues.join("; ")]),
+                ]),
+                "cod-confirmation-status.csv",
+              )
+            }
+            className="btn btn-primary text-xs"
+          >
+            <Download className="h-4 w-4" /> Export COD Status CSV
+          </button>
+        </div>
+
+        <div className="space-y-2.5">
+          {visibleOrders.map((o) => {
+            const st = statuses[o.id] || "Pending";
+            const msg = buildMsg(o);
+            const waUrl = `https://wa.me/91${o.phone}?text=${encodeURIComponent(msg)}`;
+            return (
+              <div key={o.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line p-3.5 text-xs">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 font-extrabold text-brand">
+                    <span>{o.order}</span>
+                    <span>· {o.name}</span>
+                    <span className="font-mono text-slate-600">+91 {o.phone}</span>
+                    {o.amount && <span className="chip bg-amber-50 text-amber-800">₹{o.amount}</span>}
+                    {o.issues.map((iss) => (
+                      <span key={iss} className="chip bg-rose-50 text-rose-700">{iss}</span>
+                    ))}
+                  </div>
+                  <div className="mt-1 truncate text-muted">{o.address}</div>
+                  <div className="mt-1.5 rounded-lg bg-soft/75 px-2.5 py-1.5 text-[11px] text-slate-700">{msg}</div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <a
+                    href={waUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => trackToolCount("cod-confirmation-tool")}
+                    className="btn btn-accent py-1.5 text-xs"
+                  >
+                    WhatsApp Ask <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                  {(["Confirmed", "Cancelled"] as const).map((nextSt) => (
+                    <button
+                      key={nextSt}
+                      type="button"
+                      onClick={() => setStatuses((s) => ({ ...s, [o.id]: nextSt }))}
+                      className={`btn py-1.5 text-xs ${st === nextSt ? (nextSt === "Confirmed" ? "bg-emerald-600 text-white" : "bg-rose-600 text-white") : "btn-ghost"}`}
+                    >
+                      {nextSt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* =========================================================================
+ * 13. EXPORT COST & PRICE CALCULATOR
+ * ========================================================================= */
+export const ExportCostCalculatorTool: React.FC = () => {
+  const [costInr, setCostInr] = useState(450);
+  const [pkgInr, setPkgInr] = useState(45);
+  const [currency, setCurrency] = useState<"USD" | "GBP" | "EUR" | "AED">("USD");
+  const rates = { USD: 85.5, GBP: 108.0, EUR: 92.5, AED: 23.3 };
+  const [fx, setFx] = useState(rates.USD);
+  const [intlCourierInr, setIntlCourierInr] = useState(1150);
+  const [dutyPct, setDutyPct] = useState(10);
+  const [marketplaceFeePct, setMarketplaceFeePct] = useState(15);
+  const [desiredProfitInr, setDesiredProfitInr] = useState(400);
+
+  const changeCurr = (c: typeof currency) => {
+    setCurrency(c);
+    setFx(rates[c]);
+  };
+
+  const safeFx = fx > 0 ? fx : 1;
+  const baseCost = Math.max(0, costInr) + Math.max(0, pkgInr) + Math.max(0, intlCourierInr);
+  const denom = Math.max(0.15, 1 - (Math.max(0, dutyPct) + Math.max(0, marketplaceFeePct)) / 100);
+  const sellInr = (baseCost + Math.max(0, desiredProfitInr)) / denom;
+  const sellFx = round2(sellInr / safeFx);
+  const roiPct = baseCost > 0 ? round2((Math.max(0, desiredProfitInr) / baseCost) * 100) : 0;
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-12">
+      <div className="card space-y-3 p-5 lg:col-span-5">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="label">Target Currency</label>
+            <select className="input" value={currency} onChange={(e) => changeCurr(e.target.value as typeof currency)}>
+              <option value="USD">USD ($)</option>
+              <option value="GBP">GBP (£)</option>
+              <option value="EUR">EUR (€)</option>
+              <option value="AED">AED</option>
+            </select>
+          </div>
+          <div>
+            <label className="label">FX Rate (₹ per 1 {currency})</label>
+            <input type="number" step="0.1" className="input" value={fx} onChange={(e) => setFx(Number(e.target.value))} />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div><label className="label">Product Cost (₹)</label><input type="number" className="input" value={costInr} onChange={(e) => setCostInr(Number(e.target.value))} /></div>
+          <div><label className="label">Export Packaging (₹)</label><input type="number" className="input" value={pkgInr} onChange={(e) => setPkgInr(Number(e.target.value))} /></div>
+          <div><label className="label">Intl Courier Freight (₹)</label><input type="number" className="input" value={intlCourierInr} onChange={(e) => setIntlCourierInr(Number(e.target.value))} /></div>
+          <div><label className="label">Desired Net Profit (₹)</label><input type="number" className="input" value={desiredProfitInr} onChange={(e) => setDesiredProfitInr(Number(e.target.value))} /></div>
+          <div><label className="label">Import Duty / Tax (%)</label><input type="number" className="input" value={dutyPct} onChange={(e) => setDutyPct(Number(e.target.value))} /></div>
+          <div><label className="label">Etsy / Amazon Global Fee (%)</label><input type="number" className="input" value={marketplaceFeePct} onChange={(e) => setMarketplaceFeePct(Number(e.target.value))} /></div>
+        </div>
+      </div>
+
+      <div className="card grid gap-4 p-5 sm:grid-cols-2 lg:col-span-7">
+        <div className="rounded-2xl bg-brand p-5 text-white">
+          <div className="text-xs font-bold uppercase text-slate-300">Recommended Listing Price</div>
+          <div className="mt-1 text-4xl font-black text-accent">{currency} {sellFx}</div>
+          <div className="mt-1 text-xs text-slate-300">Equivalent INR: ₹{round2(sellInr).toLocaleString("en-IN")}</div>
+        </div>
+        <div className="rounded-2xl bg-soft p-5">
+          <div className="text-xs font-bold uppercase text-muted">Break-Even Export Price</div>
+          <div className="mt-1 text-3xl font-black text-brand">{currency} {round2(baseCost / denom / safeFx)}</div>
+          <div className="mt-1 text-xs text-slate-600">Net Outlay per Unit: ₹{baseCost.toLocaleString("en-IN")}</div>
+        </div>
+        <div className="rounded-2xl bg-emerald-50 p-5 sm:col-span-2">
+          <div className="text-xs font-bold text-emerald-800">Estimated Return on Export Spend</div>
+          <div className="mt-1 text-2xl font-black text-emerald-900">₹{desiredProfitInr} Net Profit ({roiPct}% ROI)</div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// Keep helper exported so Vite tree-shaking avoids unused warning if parseCsvText needed later
+export { parseCsvText };

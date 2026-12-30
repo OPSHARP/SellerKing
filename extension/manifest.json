@@ -1,0 +1,74 @@
+{
+  "manifest_version": 3,
+  "name": "SellerKing — Universal E-Commerce Seller Copilot",
+  "version": "1.3.0",
+  "description": "Works across Amazon, Flipkart, Meesho, Myntra, JioMart, Snapdeal, Shopify & WooCommerce: live page sales/BSR scanner, AI listing autofill, and 1-click SellerKing sync.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "SellerKing Copilot",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "*://*.amazon.in/*",
+    "*://*.amazon.com/*",
+    "*://sellercentral.amazon.in/*",
+    "*://*.flipkart.com/*",
+    "*://seller.flipkart.com/*",
+    "*://*.meesho.com/*",
+    "*://supplier.meesho.com/*",
+    "*://*.myntra.com/*",
+    "*://partners.myntra.com/*",
+    "*://*.jiomart.com/*",
+    "*://*.snapdeal.com/*",
+    "*://*.myshopify.com/*",
+    "*://admin.shopify.com/*",
+    "*://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content-bridge.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://*.amazon.in/*",
+        "*://*.amazon.com/*",
+        "*://*.amazon.co.uk/*",
+        "*://*.amazon.ae/*",
+        "*://*.amazon.de/*",
+        "*://sellercentral.amazon.in/*",
+        "*://*.flipkart.com/*",
+        "*://seller.flipkart.com/*",
+        "*://*.meesho.com/*",
+        "*://supplier.meesho.com/*",
+        "*://*.myntra.com/*",
+        "*://partners.myntra.com/*",
+        "*://*.jiomart.com/*",
+        "*://*.snapdeal.com/*",
+        "*://*.myshopify.com/*",
+        "*://admin.shopify.com/*"
+      ],
+      "js": ["content-panel.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+# Dependencies & build output
+node_modules/
+dist/
+playwright-report/
+test-results/
+
+# Local environment secrets (never commit!)
+.env
+.env.local
+.env.*.local
+
+# Generated large runtime worker (rebuilt by npm run build / deploy:infinityfree)
+public/pdf.worker.min.js
+
+# OS / IDE / logs
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*

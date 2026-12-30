@@ -1,0 +1,429 @@
+import { STANDARD_POLYBAGS } from "../data/shippingData";
+
+export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+export function calcVolumetric(
+  length: number,
+  breadth: number,
+  height: number,
+  unit: "cm" | "in",
+  deadWeightGrams: number,
+  divisor = 5000,
+  boxes = 1,
+) {
+  const factor = unit === "in" ? 2.54 : 1;
+  const l = Math.max(0, length) * factor;
+  const b = Math.max(0, breadth) * factor;
+  const h = Math.max(0, height) * factor;
+  const perBoxVolKg = divisor > 0 ? (l * b * h) / divisor : 0;
+  const perBoxDeadKg = Math.max(0, deadWeightGrams) / 1000;
+  const perBoxChargeable = Math.max(perBoxVolKg, perBoxDeadKg);
+  const roundedSlabKg = perBoxChargeable > 0 ? Math.ceil(perBoxChargeable * 2) / 2 : 0;
+  const totalChargeable = roundedSlabKg * Math.max(1, boxes);
+  const cft = (l * b * h) / 28316.8466;
+  return {
+    volKg: round2(perBoxVolKg),
+    deadKg: round2(perBoxDeadKg),
+    chargeableKg: round2(perBoxChargeable),
+    roundedSlabKg: round2(roundedSlabKg),
+    totalChargeableKg: round2(totalChargeable),
+    cft: round2(cft),
+  };
+}
+
+export function resolveShippingZone(originPin: string, destPin: string): {
+  zone: "Local" | "Within State / Zone" | "Metro to Metro" | "Rest of India" | "NE / J&K / Special";
+  multiplier: number;
+} {
+  if (originPin.slice(0, 3) === destPin.slice(0, 3)) return { zone: "Local", multiplier: 0.85 };
+  const nePrefixes = ["19", "78", "79", "17", "18"];
+  if (nePrefixes.some((p) => destPin.startsWith(p))) return { zone: "NE / J&K / Special", multiplier: 1.45 };
+  if (originPin[0] === destPin[0]) return { zone: "Within State / Zone", multiplier: 1.0 };
+  const metros = ["11", "40", "56", "60", "70", "50", "41", "38"];
+  if (metros.some((m) => originPin.startsWith(m)) && metros.some((m) => destPin.startsWith(m))) {
+    return { zone: "Metro to Metro", multiplier: 1.15 };
+  }
+  return { zone: "Rest of India", multiplier: 1.25 };
+}
+
+export function calcReturnLoss(
+  customerReturnPct: number,
+  rtoPct: number,
+  reverseShipping: number,
+  forwardShippingLoss: number,
+  packagingDamagePerReturn: number,
+) {
+  const ret = Math.max(0, customerReturnPct) / 100;
+  const rto = Math.max(0, rtoPct) / 100;
+  const deliveredFrac = 1 - ret - rto;
+  if (deliveredFrac <= 0) {
+    return {
+      ok: false as const,
+      perDeliveredOrder: null,
+      deliveredPct: 0,
+      message: "Returns + RTO add up to 100% or more — zero orders are delivered.",
+    };
+  }
+  const perHundredLoss =
+    ret * 100 * (reverseShipping + forwardShippingLoss + packagingDamagePerReturn) +
+    rto * 100 * (forwardShippingLoss + Math.round(packagingDamagePerReturn * 0.4));
+  const deliveredCount = deliveredFrac * 100;
+  return {
+    ok: true as const,
+    perDeliveredOrder: round2(perHundredLoss / deliveredCount),
+    deliveredPct: round2(deliveredFrac * 100),
+    monthlyDrainPer100Orders: round2(perHundredLoss),
+  };
+}
+
+export function calcRoas(roas: number, sellingPrice: number, landedCost: number, returnPct = 0) {
+  const sp = Math.max(0, sellingPrice);
+  const cost = Math.max(0, landedCost);
+  const ret = Math.max(0, Math.min(100, returnPct));
+  const marginBeforeAds = sp * (1 - ret / 100) - cost;
+  const adSpendPerOrder = roas > 0 ? sp / roas : Infinity;
+  const netProfit = marginBeforeAds - adSpendPerOrder;
+  const breakEvenRoas = marginBeforeAds > 0 ? round2(sp / marginBeforeAds) : Infinity;
+  return {
+    profitable: netProfit > 0,
+    netProfitPerOrder: round2(netProfit),
+    adSpendPerOrder: Number.isFinite(adSpendPerOrder) ? round2(adSpendPerOrder) : Infinity,
+    breakEvenRoas,
+    marginBeforeAds: round2(marginBeforeAds),
+  };
+}
+
+export function roundSellingPricePsychological(raw: number): number {
+  if (raw <= 0) return 0;
+  const base = Math.ceil(raw);
+  const last2 = base % 100;
+  if (last2 <= 49) return base - last2 + 49;
+  return base - last2 + 99;
+}
+
+export interface MarketplaceQuote {
+  marketplace: "Amazon.in" | "Flipkart" | "Meesho";
+  referralPct: number;
+  closingFee: number;
+  shippingFee: number;
+  breakEvenPrice: number;
+  lowestPriceForGoal: number;
+  suggestedPrice: number;
+  profitAtSuggested: number;
+  netGstPayable: number;
+  outputGst: number;
+  inputGstCredit: number;
+  returnDrainPerDelivered: number;
+  zeroDeliveryRate?: boolean;
+}
+
+export function calcMarketplaceProfit(params: {
+  purchaseInclGst: number;
+  gstPct: number;
+  weightGrams: number;
+  packagingCost: number;
+  lengthCm: number;
+  breadthCm: number;
+  heightCm: number;
+  desiredProfit: number;
+  customSellingPrice?: number;
+  adsMiscPct: number;
+  returnPct: number;
+  rtoPct: number;
+  rtoPkgLoss: number;
+}) {
+  const purchaseInclGst = Math.max(0, params.purchaseInclGst);
+  const gstPct = Math.max(0, Math.min(100, params.gstPct));
+  const weightGrams = Math.max(0, params.weightGrams);
+  const packagingCost = Math.max(0, params.packagingCost);
+  const lengthCm = Math.max(0, params.lengthCm);
+  const breadthCm = Math.max(0, params.breadthCm);
+  const heightCm = Math.max(0, params.heightCm);
+  const desiredProfit = Math.max(0, params.desiredProfit);
+  const adsMiscPct = Math.max(0, params.adsMiscPct);
+  const returnPct = Math.max(0, params.returnPct);
+  const rtoPct = Math.max(0, params.rtoPct);
+  const rtoPkgLoss = Math.max(0, params.rtoPkgLoss);
+
+  const volGrams = ((lengthCm * breadthCm * heightCm) / 5000) * 1000;
+  const billWeight = Math.max(weightGrams, volGrams);
+  const slabs500g = Math.max(1, Math.ceil(billWeight / 500));
+  const baseCostExclGst = purchaseInclGst / (1 + gstPct / 100);
+  const inputGstCredit = purchaseInclGst - baseCostExclGst;
+
+  const cards: Array<{
+    name: "Amazon.in" | "Flipkart" | "Meesho";
+    refPct: number;
+    closing: number;
+    shipBase: number;
+    shipAdd: number;
+    revShip: number;
+  }> = [
+    { name: "Amazon.in", refPct: 12, closing: 25, shipBase: 68, shipAdd: 28, revShip: 110 },
+    { name: "Flipkart", refPct: 13, closing: 20, shipBase: 64, shipAdd: 26, revShip: 115 },
+    { name: "Meesho", refPct: 0, closing: 0, shipBase: 69, shipAdd: 25, revShip: 125 },
+  ];
+
+  return cards.map((c): MarketplaceQuote => {
+    const shipFee = c.shipBase + (slabs500g - 1) * c.shipAdd;
+    const retLoss = calcReturnLoss(returnPct, rtoPct, c.revShip, shipFee * 0.5, rtoPkgLoss);
+    if (!retLoss.ok) {
+      return {
+        marketplace: c.name,
+        referralPct: c.refPct,
+        closingFee: c.closing,
+        shippingFee: round2(shipFee),
+        breakEvenPrice: Infinity,
+        lowestPriceForGoal: Infinity,
+        suggestedPrice: 0,
+        profitAtSuggested: -round2(purchaseInclGst + packagingCost + shipFee),
+        netGstPayable: 0,
+        outputGst: 0,
+        inputGstCredit: round2(inputGstCredit),
+        returnDrainPerDelivered: Infinity,
+        zeroDeliveryRate: true,
+      };
+    }
+    const returnDrain = retLoss.perDeliveredOrder;
+
+    // Solve SP where SP - (ref+ads)%*SP - closing - ship - pkg - returnDrain - purchase - netGst = desiredProfit
+    // Net GST = SP*(gst/(100+gst)) - inputGstCredit
+    const gstFrac = gstPct / (100 + gstPct);
+    const varFrac = (c.refPct + adsMiscPct) / 100 + gstFrac;
+    const fixedCosts =
+      c.closing + shipFee + packagingCost + returnDrain + baseCostExclGst; // since inputGst cancels purchase GST in Net GST!
+
+    const denom = Math.max(0.15, 1 - varFrac);
+    const breakEven = fixedCosts / denom;
+    const targetRaw = (fixedCosts + desiredProfit) / denom;
+    const suggested = params.customSellingPrice && params.customSellingPrice > 0
+      ? params.customSellingPrice
+      : roundSellingPricePsychological(targetRaw);
+
+    const outputGst = suggested * gstFrac;
+    const netGst = Math.max(0, outputGst - inputGstCredit);
+    const totalCharges = suggested * ((c.refPct + adsMiscPct) / 100) + c.closing + shipFee;
+    const profitAtSuggested =
+      suggested - totalCharges - packagingCost - returnDrain - purchaseInclGst - netGst;
+
+    return {
+      marketplace: c.name,
+      referralPct: c.refPct,
+      closingFee: c.closing,
+      shippingFee: round2(shipFee),
+      breakEvenPrice: Math.ceil(breakEven),
+      lowestPriceForGoal: Math.ceil(targetRaw),
+      suggestedPrice: round2(suggested),
+      profitAtSuggested: round2(profitAtSuggested),
+      netGstPayable: round2(netGst),
+      outputGst: round2(outputGst),
+      inputGstCredit: round2(inputGstCredit),
+      returnDrainPerDelivered: round2(returnDrain),
+    };
+  });
+}
+
+export function calcPolybagSize(
+  length: number,
+  breadth: number,
+  height: number,
+  unit: "cm" | "in",
+  shape: "box" | "apparel" | "cylinder",
+  flapIn = 2,
+) {
+  const f = unit === "cm" ? 1 / 2.54 : 1;
+  const dims = [length * f, breadth * f, height * f].sort((a, b) => b - a);
+  const L = dims[0];
+  const B = dims[1];
+  const H = dims[2];
+
+  let minWidthIn = 0;
+  let minLengthIn = 0;
+  if (shape === "cylinder") {
+    minWidthIn = (Math.PI * B) / 2 + 1;
+    minLengthIn = L + B + flapIn;
+  } else if (shape === "apparel") {
+    minWidthIn = B + H * 0.7 + 0.8;
+    minLengthIn = L + H * 0.7 + flapIn;
+  } else {
+    minWidthIn = B + H + 1.0;
+    minLengthIn = L + H + flapIn;
+  }
+
+  const matched =
+    STANDARD_POLYBAGS.find((p) => p.wIn >= minWidthIn && p.lIn >= minLengthIn) ||
+    STANDARD_POLYBAGS[STANDARD_POLYBAGS.length - 1];
+
+  return {
+    minWidthIn: round2(minWidthIn),
+    minLengthIn: round2(minLengthIn),
+    recommended: matched,
+  };
+}
+
+export function calcBoxSize(
+  itemL: number,
+  itemB: number,
+  itemH: number,
+  qty: number,
+  paddingMm: number,
+  unit: "cm" | "in",
+) {
+  const toCm = unit === "in" ? 2.54 : 1;
+  const l = itemL * toCm;
+  const b = itemB * toCm;
+  const h = itemH * toCm;
+  const padCm = (paddingMm / 10) * 2;
+  const q = Math.max(1, Math.round(qty));
+
+  let best = { nx: 1, ny: 1, nz: q, boxL: l + padCm, boxB: b + padCm, boxH: h * q + padCm, vol: Infinity };
+  for (let nx = 1; nx <= q; nx++) {
+    for (let ny = 1; ny <= Math.ceil(q / nx); ny++) {
+      const nz = Math.ceil(q / (nx * ny));
+      const boxL = l * nx + padCm;
+      const boxB = b * ny + padCm;
+      const boxH = h * nz + padCm;
+      const vol = boxL * boxB * boxH;
+      if (vol < best.vol) {
+        best = { nx, ny, nz, boxL, boxB, boxH, vol };
+      }
+    }
+  }
+  const ply = best.vol > 18000 || q >= 6 ? "5-Ply Heavy Duty" : "3-Ply Standard Kraft";
+  return {
+    boxCm: [round2(best.boxL), round2(best.boxB), round2(best.boxH)],
+    boxIn: [round2(best.boxL / 2.54), round2(best.boxB / 2.54), round2(best.boxH / 2.54)],
+    stacking: `${best.nx} × ${best.ny} × ${best.nz}`,
+    ply,
+    volumetricKg: round2(best.vol / 5000),
+  };
+}
+
+export function calcGst(amount: number, ratePct: number, mode: "exclusive" | "inclusive", supply: "intra" | "inter") {
+  const a = Math.max(0, amount);
+  const r = Math.max(0, Math.min(100, ratePct));
+  const base = mode === "inclusive" ? (a * 100) / (100 + r) : a;
+  const gst = mode === "inclusive" ? a - base : (a * r) / 100;
+  const total = mode === "inclusive" ? a : a + gst;
+  return {
+    base: round2(base),
+    gst: round2(gst),
+    total: round2(total),
+    cgst: supply === "intra" ? round2(gst / 2) : 0,
+    sgst: supply === "intra" ? round2(gst / 2) : 0,
+    igst: supply === "inter" ? round2(gst) : 0,
+  };
+}
+
+export function calcLoanEmi(principal: number, annualRatePct: number, months: number, kind: "reducing" | "flat", procFeePct = 0) {
+  const p = Math.max(0, principal);
+  const n = Math.max(1, Math.round(months));
+  const safeRate = Math.max(0, annualRatePct);
+  const rMonth = safeRate / 12 / 100;
+  const procFee = (p * Math.max(0, Math.min(99, procFeePct))) / 100;
+
+  let emi = 0;
+  let totalInterest = 0;
+  if (kind === "flat") {
+    totalInterest = p * (safeRate / 100) * (n / 12);
+    emi = (p + totalInterest) / n;
+  } else {
+    if (rMonth === 0) {
+      emi = p / n;
+      totalInterest = 0;
+    } else {
+      const pow = Math.pow(1 + rMonth, n);
+      emi = (p * rMonth * pow) / (pow - 1);
+      totalInterest = emi * n - p;
+    }
+  }
+
+  // Solve effective reducing APR via binary search on EMI (including proc fee in net disbursed)
+  const netDisbursed = Math.max(1, p - procFee);
+  let lo = 0;
+  let hi = 2.0;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    const rm = mid / 12;
+    const estEmi = rm === 0 ? netDisbursed / n : (netDisbursed * rm * Math.pow(1 + rm, n)) / (Math.pow(1 + rm, n) - 1);
+    if (estEmi < emi) lo = mid;
+    else hi = mid;
+  }
+  const effectiveApr = round2(((lo + hi) / 2) * 100);
+
+  const schedule: Array<{ month: number; opening: number; emi: number; principal: number; interest: number; closing: number }> = [];
+  let bal = p;
+  for (let m = 1; m <= n; m++) {
+    const interest = kind === "flat" ? totalInterest / n : bal * rMonth;
+    const prin = Math.min(bal, emi - interest);
+    const closing = Math.max(0, bal - prin);
+    schedule.push({
+      month: m,
+      opening: round2(bal),
+      emi: round2(emi),
+      principal: round2(prin),
+      interest: round2(interest),
+      closing: round2(closing),
+    });
+    bal = closing;
+  }
+
+  return {
+    emi: round2(emi),
+    totalInterest: round2(totalInterest),
+    totalPayable: round2(p + totalInterest + procFee),
+    procFee: round2(procFee),
+    effectiveApr,
+    schedule,
+  };
+}
+
+export function calcMeeshoQuality(totalRatings: number, bad1And2Star: number, targetBadPct = 10) {
+  if (totalRatings <= 0 || bad1And2Star < 0 || bad1And2Star > totalRatings) {
+    return {
+      ok: false as const,
+      error: "Type whole numbers. 1 and 2 star ratings cannot exceed total ratings.",
+    };
+  }
+  const pct = round2((bad1And2Star / totalRatings) * 100);
+  const zone = pct <= 10 ? "Green" : pct <= 20 ? "Yellow" : "Red";
+  const neededForTarget =
+    pct <= targetBadPct ? 0 : Math.ceil((bad1And2Star * 100) / targetBadPct - totalRatings);
+  return {
+    ok: true as const,
+    badPct: pct,
+    zone,
+    neededForGreen: neededForTarget,
+  };
+}
+
+export function calcChinaImport(params: {
+  unitFob: number;
+  currency: "USD" | "RMB";
+  fxRate: number;
+  qty: number;
+  freightInr: number;
+  bcdPct: number;
+  igstPct: number;
+  chaPortInr: number;
+  claimItc: boolean;
+}) {
+  const safeQty = Math.max(1, params.qty);
+  const fobTotalInr = Math.max(0, params.unitFob) * Math.max(0.01, params.fxRate) * safeQty;
+  const assessableValue = fobTotalInr + Math.max(0, params.freightInr);
+  const bcd = (assessableValue * Math.max(0, params.bcdPct)) / 100;
+  const sws = bcd * 0.1; // 10% Social Welfare Surcharge
+  const igstBase = assessableValue + bcd + sws;
+  const igst = (igstBase * Math.max(0, params.igstPct)) / 100;
+  const totalOutlay = assessableValue + bcd + sws + igst + Math.max(0, params.chaPortInr);
+  const netCost = params.claimItc ? totalOutlay - igst : totalOutlay;
+  return {
+    fobTotalInr: round2(fobTotalInr),
+    bcd: round2(bcd),
+    sws: round2(sws),
+    igst: round2(igst),
+    totalCashOutlay: round2(totalOutlay),
+    netLandedTotal: round2(netCost),
+    perPieceLanded: round2(netCost / safeQty),
+  };
+}
