@@ -11,8 +11,7 @@ import {
   toWinAnsiSafe,
 } from "../engines/pdfEngine";
 import { loadSellerProfile, saveSellerProfile } from "../engines/sellerProfile";
-import { SAMPLE_RECON_ROWS, generateSampleLabelPdfFile, generateSampleProductImageFile } from "../engines/samples";
-import { SampleDataBanner, trackToolCount } from "../components/ToolShell";
+import { trackToolCount } from "../components/ToolShell";
 import { isStaticOnlyHost, safeJsonResponse } from "../services/runtime";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 
@@ -67,13 +66,6 @@ export const PdfEditorTool: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <SampleDataBanner
-        label="Load a 3-page sample marketplace PDF to test signing, text, redaction & page deletion."
-        onLoadSample={async () => {
-          const f = await generateSampleLabelPdfFile();
-          await loadBytes(new Uint8Array(await f.arrayBuffer()));
-        }}
-      />
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="card space-y-4 p-5 lg:col-span-5">
           <div>
@@ -210,7 +202,7 @@ export const PdfEditorTool: React.FC = () => {
           {previewUrl ? (
             <img src={previewUrl} alt={`PDF page ${activePage}`} className="max-h-[540px] rounded-xl border border-line bg-white shadow-sm" />
           ) : (
-            <div className="text-sm text-muted">Upload a PDF or click Load Sample PDF above to inspect &amp; sign pages.</div>
+            <div className="text-sm text-muted">Upload a PDF above to inspect &amp; sign pages.</div>
           )}
         </div>
       </div>
@@ -267,7 +259,6 @@ export const ImageToPdfTool: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <SampleDataBanner label="Load a sample photo to test high-contrast scan PDF conversion." onLoadSample={async () => setFiles([await generateSampleProductImageFile()])} />
       <div className="card space-y-4 p-5">
         <div className="grid gap-3 md:grid-cols-3">
           <div><label className="label">Upload Photos (up to 30 PNG/JPG)</label><input type="file" accept="image/*" multiple className="input text-xs" onChange={(e) => setFiles(Array.from(e.target.files || []))} /></div>
@@ -317,7 +308,6 @@ export const PdfToExcelConverterTool: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <SampleDataBanner label="Load sample marketplace label PDF to extract rows into Excel." onLoadSample={async () => parsePdf(await generateSampleLabelPdfFile())} />
       <div className="card space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <input type="file" accept="application/pdf" className="input max-w-md text-xs" onChange={(e) => e.target.files?.[0] && parsePdf(e.target.files[0])} />
@@ -409,7 +399,7 @@ export const LetterpadMakerTool: React.FC = () => {
         <div><label className="label">GSTIN / Reg No.</label><input className="input" value={gstin} onChange={(e) => setGstin(e.target.value)} /></div>
         <div><label className="label">Address &amp; Contact Footer</label><input className="input" value={contact} onChange={(e) => setContact(e.target.value)} /></div>
         <div><label className="label">Accent Color</label><input type="color" className="h-10 w-full cursor-pointer rounded-xl border border-line" value={color} onChange={(e) => setColor(e.target.value)} /></div>
-        <div><label className="label">Sample Letter Body</label><textarea rows={5} className="input text-xs" value={bodyText} onChange={(e) => setBodyText(e.target.value)} /></div>
+        <div><label className="label">Letter Body</label><textarea rows={5} className="input text-xs" value={bodyText} onChange={(e) => setBodyText(e.target.value)} /></div>
         <div className="flex gap-2">
           <button type="button" onClick={exportPdf} className="btn btn-accent flex-1 text-xs"><Download className="h-4 w-4" /> A4 PDF</button>
           <button
@@ -525,7 +515,11 @@ export const BusinessStampMakerTool: React.FC = () => {
  * 57. EXCEL VIEWER & EDITOR
  * ========================================================================= */
 export const ExcelViewerEditorTool: React.FC = () => {
-  const [grid, setGrid] = useState<string[][]>(SAMPLE_RECON_ROWS.map((r) => [...r]));
+  const [grid, setGrid] = useState<string[][]>([
+    ["Column A", "Column B", "Column C", "Column D"],
+    ["", "", "", ""],
+    ["", "", "", ""],
+  ]);
   const [history, setHistory] = useState<string[][][]>([]);
 
   const commit = (next: string[][]) => {
@@ -541,7 +535,6 @@ export const ExcelViewerEditorTool: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <SampleDataBanner label="Sample workbook loaded. Edit cells live, undo mistakes, or upload your own .xlsx/.csv file." onLoadSample={() => commit(SAMPLE_RECON_ROWS.map((r) => [...r]))} />
       <div className="card space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <input

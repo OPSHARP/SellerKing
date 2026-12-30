@@ -16,20 +16,14 @@ import {
   checkWeightDisputes,
   reconcilePayments,
 } from "../engines/reconcile";
-import {
-  SAMPLE_ADS_ROWS,
-  SAMPLE_RECON_ROWS,
-  SAMPLE_RETURNS_ROWS,
-  SAMPLE_WEIGHT_ROWS,
-} from "../engines/samples";
-import { SampleDataBanner, trackToolCount } from "../components/ToolShell";
+import { trackToolCount } from "../components/ToolShell";
 import { isStaticOnlyHost } from "../services/runtime";
 
 /* =========================================================================
  * 32. PAYMENT RECONCILIATION (w/ COGS + AI Summary)
  * ========================================================================= */
 export const PaymentReconciliationTool: React.FC = () => {
-  const [rows, setRows] = useState<string[][]>(SAMPLE_RECON_ROWS);
+  const [rows, setRows] = useState<string[][]>([]);
   const [defaultCogs, setDefaultCogs] = useState(210);
   const [skuCostsText, setSkuCostsText] = useState("KURTI-BLU-M=210, SAREE-RED-01=580, TEE-BLK-L=140, KURTI-PNK-S=225");
   const [lang, setLang] = useState<"en" | "hinglish">("en");
@@ -85,7 +79,6 @@ export const PaymentReconciliationTool: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <SampleDataBanner label="Sample marketplace settlement file loaded. Upload your Amazon/Flipkart/Meesho payment sheet." onLoadSample={() => setRows(SAMPLE_RECON_ROWS)} />
       <div className="card space-y-4 p-5">
         <div className="grid gap-3 md:grid-cols-3">
           <div>
@@ -352,7 +345,7 @@ export const ReturnLossCalculatorTool: React.FC = () => {
  * 35. ADS REPORT ANALYZER
  * ========================================================================= */
 export const AdsReportAnalyzerTool: React.FC = () => {
-  const [rows, setRows] = useState<string[][]>(SAMPLE_ADS_ROWS);
+  const [rows, setRows] = useState<string[][]>([]);
   const [marginPct, setMarginPct] = useState(28);
   const [retPct, setRetPct] = useState(12);
 
@@ -360,7 +353,6 @@ export const AdsReportAnalyzerTool: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <SampleDataBanner label="Sample ad report loaded with zero-sale bleed keywords. Upload Amazon/Flipkart/Meesho Ads CSV/XLSX." onLoadSample={() => setRows(SAMPLE_ADS_ROWS)} />
       <div className="card space-y-4 p-5">
         <div className="grid gap-3 md:grid-cols-3">
           <div>
@@ -447,12 +439,11 @@ export const AdsReportAnalyzerTool: React.FC = () => {
  * 36. RETURN REPORT ANALYZER
  * ========================================================================= */
 export const ReturnReportAnalyzerTool: React.FC = () => {
-  const [rows, setRows] = useState<string[][]>(SAMPLE_RETURNS_ROWS);
+  const [rows, setRows] = useState<string[][]>([]);
   const items = useMemo(() => analyzeReturnReport(rows) || [], [rows]);
 
   return (
     <div className="space-y-4">
-      <SampleDataBanner label="Sample return report loaded. Upload your marketplace Return Report CSV/XLSX." onLoadSample={() => setRows(SAMPLE_RETURNS_ROWS)} />
       <div className="card space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <input
@@ -469,33 +460,40 @@ export const ReturnReportAnalyzerTool: React.FC = () => {
           />
           <button
             type="button"
+            disabled={!items.length}
             onClick={() =>
               exportSheetsToXlsx(
                 { ReturnAudit: [["SKU", "Returns", "Fee Loss ₹", "Top Reasons"], ...items.map((x) => [x.sku, x.count, x.feeLoss, Object.entries(x.reasons).map(([r, n]) => `${r} (${n})`).join("; ")])] },
                 "return-report-sku-breakdown.xlsx",
               )
             }
-            className="btn btn-primary text-xs"
+            className="btn btn-primary text-xs disabled:opacity-50"
           >
             <Download className="h-4 w-4" /> Export Return Breakdown .xlsx
           </button>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-line">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-soft font-bold"><tr><th className="p-2.5">SKU</th><th className="p-2.5">Total Returns</th><th className="p-2.5">Est. Reverse Fee Loss</th><th className="p-2.5">Customer Reasons</th></tr></thead>
-            <tbody className="divide-y divide-line">
-              {items.map((r) => (
-                <tr key={r.sku}>
-                  <td className="p-2.5 font-mono font-bold text-brand">{r.sku}</td>
-                  <td className="p-2.5 font-black text-rose-700">{r.count}</td>
-                  <td className="p-2.5 font-bold">₹{r.feeLoss}</td>
-                  <td className="p-2.5 text-muted">{Object.entries(r.reasons).map(([k, v]) => `${k} (${v})`).join(", ")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {items.length === 0 ? (
+          <p className="rounded-xl bg-soft p-3 text-xs text-muted">
+            Upload your Amazon, Flipkart, or Meesho Return Report (.csv / .xlsx) above to inspect high-return SKUs and loss estimates.
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-line">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-soft font-bold"><tr><th className="p-2.5">SKU</th><th className="p-2.5">Total Returns</th><th className="p-2.5">Est. Reverse Fee Loss</th><th className="p-2.5">Customer Reasons</th></tr></thead>
+              <tbody className="divide-y divide-line">
+                {items.map((r) => (
+                  <tr key={r.sku}>
+                    <td className="p-2.5 font-mono font-bold text-brand">{r.sku}</td>
+                    <td className="p-2.5 font-black text-rose-700">{r.count}</td>
+                    <td className="p-2.5 font-bold">₹{r.feeLoss}</td>
+                    <td className="p-2.5 text-muted">{Object.entries(r.reasons).map(([k, v]) => `${k} (${v})`).join(", ")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -506,7 +504,7 @@ export const ReturnReportAnalyzerTool: React.FC = () => {
  * ========================================================================= */
 export const WeightDisputeCheckerTool: React.FC = () => {
   const vault = useMemo(() => loadSellerProfile(), []);
-  const [rows, setRows] = useState<string[][]>(SAMPLE_WEIGHT_ROWS);
+  const [rows, setRows] = useState<string[][]>([]);
   const [skuWtMapText, setSkuWtMapText] = useState(() => vault.skuWeightsText || "KURTI-BLU-M=380, TEE-BLK-L=260, SAREE-RED-01=480");
   const [savedVault, setSavedVault] = useState(false);
 
@@ -523,7 +521,6 @@ export const WeightDisputeCheckerTool: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <SampleDataBanner label="Sample billed weight log loaded vs true packed weights." onLoadSample={() => setRows(SAMPLE_WEIGHT_ROWS)} />
       <div className="card space-y-4 p-5">
         <div className="grid gap-3 md:grid-cols-2">
           <div>

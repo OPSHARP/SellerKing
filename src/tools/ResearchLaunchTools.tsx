@@ -131,7 +131,7 @@ export const SalesDecoderTool: React.FC = () => {
   const { meta: homeCountry } = useCountryState();
   const qs = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
   const [marketplace, setMarketplace] = useState(homeCountry.marketplaceId);
-  const [asin, setAsin] = useState(qs?.get("asin") || "B0DFX8SAMPLE");
+  const [asin, setAsin] = useState(qs?.get("asin") || "B09XYZ1234");
   const [title, setTitle] = useState(qs?.get("title") || "Stainless Steel Airtight Masala Dabba Spice Box 7 Containers with See-Through Lid");
   const [categoryId, setCategoryId] = useState("home-kitchen");
   const [bsr, setBsr] = useState(Number(qs?.get("bsr")) || 540);
@@ -143,29 +143,6 @@ export const SalesDecoderTool: React.FC = () => {
   const [bulletCount, setBulletCount] = useState(4);
   const [hasVideo, setHasVideo] = useState(false);
   const [topComplaint, setTopComplaint] = useState("lid feels slightly loose when tilted in shipping");
-
-  const applyPreset = (preset: "masala" | "earbuds" | "kurti") => {
-    if (preset === "masala") {
-      setAsin("B0MASALA01");
-      setTitle("Stainless Steel Airtight Masala Dabba Spice Box 7 Containers with See-Through Lid");
-      setCategoryId("home-kitchen");
-      setBsr(540); setPrice(749); setCogs(235); setReviews(280); setRating(4.1); setImageCount(5); setBulletCount(4); setHasVideo(false);
-      setTopComplaint("lid feels slightly loose when tilted in shipping");
-    } else if (preset === "earbuds") {
-      setAsin("B0TWSBUDS2");
-      setTitle("Wireless Bluetooth Earbuds ANC 40H Playtime");
-      setCategoryId("electronics-accessories");
-      setBsr(1250); setPrice(1199); setCogs(680); setReviews(4800); setRating(3.8); setImageCount(4); setBulletCount(3); setHasVideo(false);
-      setTopComplaint("left earbud battery drains fast after 2 months");
-    } else {
-      setAsin("B0KURTI301");
-      setTitle("Women Pure Cotton Straight Block Print Daily Office Wear Kurti with Pocket");
-      setCategoryId("fashion-apparel");
-      setBsr(310); setPrice(599); setCogs(195); setReviews(145); setRating(4.4); setImageCount(6); setBulletCount(5); setHasVideo(true);
-      setTopComplaint("shrinkage after first hot wash");
-    }
-    trackToolCount("sales-decoder");
-  };
 
   const decoded = useMemo(
     () =>
@@ -214,12 +191,6 @@ export const SalesDecoderTool: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="font-bold text-muted">1-Click Sample ASIN Presets:</span>
-        <button type="button" onClick={() => applyPreset("masala")} className="btn btn-ghost py-1 text-xs">Winning Masala Box</button>
-        <button type="button" onClick={() => applyPreset("kurti")} className="btn btn-ghost py-1 text-xs">High-Margin Cotton Kurti</button>
-        <button type="button" onClick={() => applyPreset("earbuds")} className="btn btn-ghost py-1 text-xs">High-Competition Earbuds</button>
-      </div>
       <div className="card grid gap-3 p-5 sm:grid-cols-3 lg:grid-cols-6">
         <div><label className="label">ASIN / SKU</label><input className="input font-mono uppercase" value={asin} onChange={(e) => setAsin(e.target.value)} /></div>
         <div className="sm:col-span-2"><label className="label">Product Title</label><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} /></div>

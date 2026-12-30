@@ -5,9 +5,8 @@ import { makeQrDataUrl } from "../engines/barcodeQr";
 import { normalizeIndianPhone } from "../engines/compliance";
 import { downloadBlob } from "../engines/csvXlsx";
 import { downloadPdfBytes, drawSimpleStickerSheetPdf, extractPdfPages } from "../engines/pdfEngine";
-import { generateSampleLabelPdfFile } from "../engines/samples";
 import { loadSellerProfile } from "../engines/sellerProfile";
-import { SampleDataBanner, trackToolCount } from "../components/ToolShell";
+import { trackToolCount } from "../components/ToolShell";
 
 /* =========================================================================
  * 24. THANK YOU CARD MAKER
@@ -18,7 +17,7 @@ export const ThankYouCardMakerTool: React.FC = () => {
   const [message, setMessage] = useState("Thank you for supporting our small Indian brand! Love your order? Scan below to leave a 5-star review.");
   const [coupon, setCoupon] = useState("THANKU10 (10% OFF Next Order)");
   const [qrTarget, setQrTarget] = useState("https://g.page/r/your-store/review");
-  const [names, setNames] = useState<string[]>(["Asha Verma", "Priya Nair", "Rahul Sharma", "Valued Customer"]);
+  const [names, setNames] = useState<string[]>(["Valued Customer"]);
 
   const handleLabelPdf = async (file: File | null) => {
     if (!file) return;
@@ -26,11 +25,6 @@ export const ThankYouCardMakerTool: React.FC = () => {
     const extracted = pages.map((p) => p.buyerName || "Valued Customer");
     if (extracted.length) setNames(extracted);
     trackToolCount("thank-you-card-maker");
-  };
-
-  const loadSample = async () => {
-    const f = await generateSampleLabelPdfFile();
-    await handleLabelPdf(f);
   };
 
   const exportPdf = async () => {
@@ -52,7 +46,6 @@ export const ThankYouCardMakerTool: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <SampleDataBanner label="Upload marketplace label PDFs to auto-personalize buyer names or test with sample labels." onLoadSample={loadSample} />
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="card space-y-3 p-5 lg:col-span-6">
           <div><label className="label">Auto-Extract Names from Label PDF (Optional)</label><input type="file" accept="application/pdf" className="input text-xs" onChange={(e) => handleLabelPdf(e.target.files?.[0] || null)} /></div>

@@ -3,15 +3,14 @@ import { Download, Search } from "lucide-react";
 import { calcLoanEmi, round2 } from "../engines/calculators";
 import { exportSheetsToXlsx, downloadTextFile, readSpreadsheetFile, toCsvString } from "../engines/csvXlsx";
 import { analyzeBankStatementRows, detectDuplicates, parseFlexibleDateMs } from "../engines/reconcile";
-import { SAMPLE_BANK_ROWS } from "../engines/samples";
-import { SampleDataBanner, trackToolCount } from "../components/ToolShell";
+import { trackToolCount } from "../components/ToolShell";
 import { isStaticOnlyHost } from "../services/runtime";
 
 /* =========================================================================
  * 53. IFSC CODE & BANK BRANCH FINDER
  * ========================================================================= */
 export const IfscCodeFinderTool: React.FC = () => {
-  const [ifsc, setIfsc] = useState("HDFC0000001");
+  const [ifsc, setIfsc] = useState("");
   const [busy, setBusy] = useState(false);
   const [data, setData] = useState<Record<string, string | boolean> | null>(null);
   const [err, setErr] = useState("");
@@ -60,11 +59,6 @@ export const IfscCodeFinderTool: React.FC = () => {
         <button type="button" onClick={() => lookup()} disabled={busy} className="btn btn-accent">
           <Search className="h-4 w-4" /> {busy ? "Looking up..." : "Verify IFSC Branch"}
         </button>
-        {["HDFC0000001", "SBIN0000691", "ICIC0000007"].map((sample) => (
-          <button key={sample} type="button" onClick={() => lookup(sample)} className="btn btn-ghost text-xs font-mono">
-            {sample}
-          </button>
-        ))}
       </div>
 
       {err && <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">{err}</p>}
@@ -225,12 +219,11 @@ export const BusinessLoanEmiTool: React.FC = () => {
  * 56. BANK STATEMENT ANALYSER
  * ========================================================================= */
 export const BankStatementAnalyserTool: React.FC = () => {
-  const [rows, setRows] = useState<string[][]>(SAMPLE_BANK_ROWS);
+  const [rows, setRows] = useState<string[][]>([]);
   const analysis = useMemo(() => analyzeBankStatementRows(rows), [rows]);
 
   return (
     <div className="space-y-4">
-      <SampleDataBanner label="Sample seller current-account statement loaded. Upload HDFC/ICICI/SBI/Axis CSV or XLSX." onLoadSample={() => setRows(SAMPLE_BANK_ROWS)} />
       <div className="card space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <input
@@ -245,7 +238,13 @@ export const BankStatementAnalyserTool: React.FC = () => {
               trackToolCount("bank-statement-analyser");
             }}
           />
-          {analysis && (
+          {!analysis && (
+          <p className="text-xs text-muted">
+            Upload an HDFC, ICICI, SBI, or Axis bank statement (.csv / .xlsx) above to categorize payouts, taxes, courier &amp; supplier cashflows.
+          </p>
+        )}
+
+        {analysis && (
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -280,6 +279,12 @@ export const BankStatementAnalyserTool: React.FC = () => {
             </div>
           )}
         </div>
+
+        {!analysis && (
+          <p className="text-xs text-muted">
+            Upload an HDFC, ICICI, SBI, or Axis bank statement (.csv / .xlsx) above to categorize payouts, taxes, courier &amp; supplier cashflows.
+          </p>
+        )}
 
         {analysis && (
           <>
@@ -336,13 +341,6 @@ export const BankStatementMergerTool: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <SampleDataBanner
-        label="Load sample statement to test deduplication & unified chronological sorting."
-        onLoadSample={() => {
-          const parsed = analyzeBankStatementRows(SAMPLE_BANK_ROWS);
-          if (parsed) setMerged(parsed.txns.map(({ date, desc, debit, credit }) => ({ date, desc, debit, credit })));
-        }}
-      />
       <div className="card space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <input type="file" multiple accept=".csv,.xlsx,.xls" className="input max-w-md text-xs" onChange={(e) => handleFiles(e.target.files)} />
@@ -380,7 +378,7 @@ export const BankStatementMergerTool: React.FC = () => {
  * 59. DUPLICATE PAYMENT DETECTOR
  * ========================================================================= */
 export const DuplicatePaymentDetectorTool: React.FC = () => {
-  const [rows, setRows] = useState<string[][]>(SAMPLE_BANK_ROWS);
+  const [rows, setRows] = useState<string[][]>([]);
   const [windowDays, setWindowDays] = useState(7);
   const [minAmount, setMinAmount] = useState(500);
 
@@ -388,7 +386,6 @@ export const DuplicatePaymentDetectorTool: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <SampleDataBanner label="Sample bank ledger includes a duplicate ₹4,800 Delhivery UPI payout for demo." onLoadSample={() => setRows(SAMPLE_BANK_ROWS)} />
       <div className="card space-y-4 p-5">
         <div className="grid gap-3 md:grid-cols-3">
           <div>
@@ -411,7 +408,9 @@ export const DuplicatePaymentDetectorTool: React.FC = () => {
         </div>
 
         <div className="space-y-2 text-xs">
-          {flagged.length === 0 ? (
+          {rows.length === 0 ? (
+            <div className="rounded-xl bg-soft p-4 text-muted">Upload a bank statement CSV/XLSX above to scan for duplicate vendor payouts.</div>
+          ) : flagged.length === 0 ? (
             <div className="rounded-xl bg-emerald-50 p-4 font-bold text-emerald-800">No duplicate vendor payments detected in this window.</div>
           ) : (
             flagged.map((f, i) => (

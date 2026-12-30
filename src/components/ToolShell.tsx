@@ -204,17 +204,6 @@ export const StepWizard: React.FC<{
   </div>
 );
 
-export const SampleDataBanner: React.FC<{
-  label: string;
-  onLoadSample: () => void;
-}> = ({ label, onLoadSample }) => (
-  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-cream px-4 py-3 text-xs">
-    <span className="font-semibold text-slate-800">{label}</span>
-    <button type="button" onClick={onLoadSample} className="btn btn-accent px-3 py-1.5 text-xs">
-      Load 1-Click Sample Data
-    </button>
-  </div>
-);
 
 export function trackToolCount(slug: string) {
   if (isStaticOnlyHost()) return;

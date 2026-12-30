@@ -28,12 +28,7 @@ import {
   type LabelPageDetail,
 } from "../engines/pdfEngine";
 import { optimizeWarehouseLocations } from "../engines/reconcile";
-import {
-  SAMPLE_COD_CSV,
-  SAMPLE_WAREHOUSE_ROWS,
-  generateSampleLabelPdfFile,
-} from "../engines/samples";
-import { SampleDataBanner, trackToolCount } from "../components/ToolShell";
+import { trackToolCount } from "../components/ToolShell";
 import { loadDispatchHistory, loadSellerProfile, saveDispatchHistory, type DispatchHistoryRecord } from "../engines/sellerProfile";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 
@@ -136,18 +131,9 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | "meesho" | "f
     setErr("");
   };
 
-  const loadSample = async () => {
-    const f = await generateSampleLabelPdfFile();
-    setFiles([f]);
-    setResult(null);
-    setPreviewPages([]);
-    setPreviewOffset(0);
-    setErr("");
-  };
-
   const processPdfs = async () => {
     if (!files.length) {
-      setErr("Upload at least one marketplace label PDF or click Load Sample PDF.");
+      setErr("Upload at least one marketplace label PDF to crop.");
       return;
     }
     setBusy(true);
@@ -177,7 +163,6 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | "meesho" | "f
 
   return (
     <div className="space-y-5">
-      <SampleDataBanner label="No label PDF handy? Load a 4-page mixed Meesho + Flipkart + Amazon sample label PDF." onLoadSample={loadSample} />
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="card space-y-4 p-5 lg:col-span-5">
           <div>
@@ -568,22 +553,6 @@ export const ShipmentReportTool: React.FC = () => {
   const [rows, setRows] = useState<Array<{ orderId: string; awb: string; courier: string; sku: string; qty: number; buyer: string }>>([]);
   const [busy, setBusy] = useState(false);
 
-  const loadSample = async () => {
-    const f = await generateSampleLabelPdfFile();
-    const pages = await extractPdfPages(new Uint8Array(await f.arrayBuffer()));
-    setRows(
-      pages.map((p) => ({
-        orderId: p.orderId || `ORD-${p.pageNumber}`,
-        awb: p.awb || `AWB-${p.pageNumber}`,
-        courier: p.courier,
-        sku: p.sku,
-        qty: p.qty,
-        buyer: p.buyerName || "Customer",
-      })),
-    );
-    trackToolCount("shipment-report");
-  };
-
   const handleFiles = async (list: FileList | null) => {
     if (!list) return;
     setBusy(true);
@@ -660,7 +629,6 @@ export const ShipmentReportTool: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <SampleDataBanner label="Load sample label PDF to auto-build a daily courier handover sheet." onLoadSample={loadSample} />
       <div className="card space-y-4 p-5">
         <label className="label">Upload Shipping Label PDF(s) or Marketplace Order CSV/XLSX</label>
         <input type="file" multiple accept=".pdf,.csv,.xlsx,.xls" onChange={(e) => handleFiles(e.target.files)} className="input" />
@@ -1397,7 +1365,7 @@ export const ReturnUnpackingVideoTool: React.FC = () => <WatermarkVideoRecorder 
  * 6. WAREHOUSE LOCATION OPTIMISER
  * ========================================================================= */
 export const WarehouseOptimiserTool: React.FC = () => {
-  const [rows, setRows] = useState<string[][]>(SAMPLE_WAREHOUSE_ROWS);
+  const [rows, setRows] = useState<string[][]>([]);
   const [hubCount, setHubCount] = useState(2);
 
   const analysis = useMemo(() => optimizeWarehouseLocations(rows, hubCount), [rows, hubCount]);
@@ -1411,7 +1379,6 @@ export const WarehouseOptimiserTool: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <SampleDataBanner label="Loaded 8 regional sample orders. Upload your order CSV/XLSX to analyze all pincodes." onLoadSample={() => setRows(SAMPLE_WAREHOUSE_ROWS)} />
       <div className="card space-y-4 p-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
@@ -1816,13 +1783,12 @@ export const VolumetricWeightTool: React.FC = () => {
  * 11. ADDRESS & PINCODE CHECKER
  * ========================================================================= */
 export const AddressPincodeCheckerTool: React.FC = () => {
-  const [raw, setRaw] = useState(SAMPLE_COD_CSV);
+  const [raw, setRaw] = useState("");
 
   const parsed = useMemo(() => parseCodOrders(raw), [raw]);
 
   return (
     <div className="space-y-4">
-      <SampleDataBanner label="Sample orders loaded with missing pincode & duplicate number detection." onLoadSample={() => setRaw(SAMPLE_COD_CSV)} />
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="card space-y-3 p-5 lg:col-span-5">
           <label className="label">Paste Order CSV/TSV or Upload Spreadsheet</label>
@@ -1837,13 +1803,20 @@ export const AddressPincodeCheckerTool: React.FC = () => {
               setRaw(toCsvString(s.sheets[s.sheetNames[0]] || []));
             }}
           />
-          <textarea rows={9} className="input font-mono text-xs" value={raw} onChange={(e) => setRaw(e.target.value)} />
+          <textarea
+            rows={9}
+            className="input font-mono text-xs"
+            placeholder="Order,Name,Phone,Amount,Address,Product,Payment"
+            value={raw}
+            onChange={(e) => setRaw(e.target.value)}
+          />
         </div>
         <div className="card space-y-4 p-5 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-base font-extrabold text-brand">Address &amp; RTO Risk Audit ({parsed.orders.length} rows)</h3>
             <button
               type="button"
+              disabled={!parsed.orders.length}
               onClick={() =>
                 exportSheetsToXlsx(
                   {
@@ -1855,12 +1828,14 @@ export const AddressPincodeCheckerTool: React.FC = () => {
                   "address-rto-audit.xlsx",
                 )
               }
-              className="btn btn-primary text-xs"
+              className="btn btn-primary text-xs disabled:opacity-50"
             >
               <Download className="h-4 w-4" /> Export Audit .xlsx
             </button>
           </div>
-          {parsed.error ? (
+          {!raw.trim() ? (
+            <p className="text-sm text-muted">Upload an order CSV/XLSX or paste rows on the left to audit buyer pincodes &amp; mobile numbers.</p>
+          ) : parsed.error ? (
             <p className="text-sm text-rose-600">{parsed.error}</p>
           ) : (
             <div className="space-y-2">
@@ -1894,7 +1869,7 @@ export const AddressPincodeCheckerTool: React.FC = () => {
  * ========================================================================= */
 export const CodConfirmationTool: React.FC = () => {
   const vault = useMemo(() => loadSellerProfile(), []);
-  const [raw, setRaw] = useState(SAMPLE_COD_CSV);
+  const [raw, setRaw] = useState("");
   const [lang, setLang] = useState<"hinglish" | "hindi" | "english">("hinglish");
   const [storeName, setStoreName] = useState(() => vault.companyName);
   const [statuses, setStatuses] = useState<Record<string, "Pending" | "Confirmed" | "Cancelled">>({});
@@ -1921,7 +1896,6 @@ export const CodConfirmationTool: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <SampleDataBanner label="Sample COD orders loaded (prepaid rows auto-skipped). Paste Shopify/WooCommerce CSV or upload XLSX." onLoadSample={() => setRaw(SAMPLE_COD_CSV)} />
       <div className="card space-y-4 p-5">
         <div className="grid gap-3 md:grid-cols-4">
           <div>
@@ -1961,12 +1935,19 @@ export const CodConfirmationTool: React.FC = () => {
           </div>
         </div>
 
-        <textarea rows={4} className="input font-mono text-xs" value={raw} onChange={(e) => setRaw(e.target.value)} />
+        <textarea
+          rows={4}
+          className="input font-mono text-xs"
+          placeholder="Order,Name,Phone,Amount,Address,Product,Payment"
+          value={raw}
+          onChange={(e) => setRaw(e.target.value)}
+        />
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-muted">Prepaid rows skipped: {parsed.prepaidSkipped}</span>
           <button
             type="button"
+            disabled={!parsed.orders.length}
             onClick={() =>
               downloadTextFile(
                 toCsvString([
@@ -1976,13 +1957,18 @@ export const CodConfirmationTool: React.FC = () => {
                 "cod-confirmation-status.csv",
               )
             }
-            className="btn btn-primary text-xs"
+            className="btn btn-primary text-xs disabled:opacity-50"
           >
             <Download className="h-4 w-4" /> Export COD Status CSV
           </button>
         </div>
 
         <div className="space-y-2.5">
+          {!raw.trim() && (
+            <p className="rounded-xl bg-soft p-3 text-xs text-muted">
+              Upload a COD order CSV/XLSX or paste rows above to generate WhatsApp confirmation prompts.
+            </p>
+          )}
           {visibleOrders.map((o) => {
             const st = statuses[o.id] || "Pending";
             const msg = buildMsg(o);

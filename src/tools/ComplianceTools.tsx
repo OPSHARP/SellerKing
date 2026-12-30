@@ -6,10 +6,9 @@ import { checkEwayBill, searchTrademarkClasses, validateGstinSyntax } from "../e
 import { downloadTextFile, downloadWordHtml, escapeHtml, exportSheetsToXlsx, readSpreadsheetFile } from "../engines/csvXlsx";
 import { downloadPdfBytes, toWinAnsiSafe } from "../engines/pdfEngine";
 import { buildGstr1Tables } from "../engines/reconcile";
-import { SAMPLE_GSTR1_ROWS } from "../engines/samples";
 import { loadSellerProfile } from "../engines/sellerProfile";
 import { isStaticOnlyHost, safeJsonResponse } from "../services/runtime";
-import { SampleDataBanner, StepWizard, trackToolCount } from "../components/ToolShell";
+import { StepWizard, trackToolCount } from "../components/ToolShell";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
 /* =========================================================================
@@ -425,7 +424,7 @@ export const Gstr1ReportMakerTool: React.FC<{ defaultMarket?: "meesho" | "flipka
   const vault = useMemo(() => loadSellerProfile(), []);
   const [sellerGstin, setSellerGstin] = useState(() => vault.gstin || "07ABCDE1234F1Z2");
   const [sellerState, setSellerState] = useState(() => vault.state || "Delhi");
-  const [rows, setRows] = useState<string[][]>(SAMPLE_GSTR1_ROWS);
+  const [rows, setRows] = useState<string[][]>([]);
   const summary = useMemo(() => buildGstr1Tables(rows), [rows]);
 
   const resolvePosCode = (rawState: string) => {
@@ -438,7 +437,6 @@ export const Gstr1ReportMakerTool: React.FC<{ defaultMarket?: "meesho" | "flipka
 
   return (
     <div className="space-y-4">
-      <SampleDataBanner label="Sample MTR/Sales tax rows loaded. Upload Amazon MTR, Flipkart, or Meesho monthly tax report." onLoadSample={() => setRows(SAMPLE_GSTR1_ROWS)} />
       <div className="card space-y-4 p-5">
         <div className="grid gap-3 md:grid-cols-3">
           <div>
@@ -470,7 +468,13 @@ export const Gstr1ReportMakerTool: React.FC<{ defaultMarket?: "meesho" | "flipka
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {summary && (
+          {!summary && (
+          <p className="rounded-xl bg-soft p-3 text-xs text-muted">
+            Upload your Amazon MTR, Flipkart, or Meesho monthly sales tax report (.csv / .xlsx) above to build GSTR-1 Table 7 (B2CS), Table 12 (HSN), and Portal JSON.
+          </p>
+        )}
+
+        {summary && (
             <div className="flex gap-2">
               <button
                 type="button"
@@ -518,6 +522,12 @@ export const Gstr1ReportMakerTool: React.FC<{ defaultMarket?: "meesho" | "flipka
             </div>
           )}
         </div>
+
+        {!summary && (
+          <p className="rounded-xl bg-soft p-3 text-xs text-muted">
+            Upload your Amazon MTR, Flipkart, or Meesho monthly sales tax report (.csv / .xlsx) above to build GSTR-1 Table 7 (B2CS), Table 12 (HSN), and Portal JSON.
+          </p>
+        )}
 
         {summary && (
           <div className="grid gap-4 md:grid-cols-2 text-xs">

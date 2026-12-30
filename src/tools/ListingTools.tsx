@@ -10,8 +10,7 @@ import {
 } from "../engines/canvasGraphics";
 import { downloadBlob, exportSheetsToXlsx, readSpreadsheetFile } from "../engines/csvXlsx";
 import { downloadPdfBytes, toWinAnsiSafe } from "../engines/pdfEngine";
-import { generateSampleProductImageFile } from "../engines/samples";
-import { SampleDataBanner, trackToolCount } from "../components/ToolShell";
+import { trackToolCount } from "../components/ToolShell";
 import { isStaticOnlyHost } from "../services/runtime";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
@@ -149,28 +148,26 @@ export const AutoListingExtensionTool: React.FC = () => {
 /* =========================================================================
  * 70. BULK LISTING FILE MAKER (Supports BOTH Meesho & Flipkart!)
  * ========================================================================= */
-const SAMPLE_BULK_SHEETS = {
+const BLANK_BULK_SHEETS = {
   meesho: [
     ["Product Name", "Category", "MRP (Rs)", "Meesho Price (Rs)", "GST %", "HSN Code", "Weight (g)", "Color", "Size", "Fabric", "Origin", "Description"],
-    ["Cotton Printed Kurti Blue", "Women Kurtis", "1299", "499", "5", "6204", "340", "Navy Blue", "M", "Cotton", "India", "Soft daily wear printed cotton kurti"],
-    ["Cotton Printed Kurti Maroon", "Women Kurtis", "1299", "499", "5", "6204", "340", "Maroon", "L", "Cotton", "India", "Soft daily wear printed cotton kurti"],
+    ["", "", "", "", "", "", "", "", "", "", "", ""],
   ],
   flipkart: [
     ["Seller SKU ID", "Product Title", "Brand", "MRP", "Your Selling Price", "HSN", "Tax Code", "Package Weight (kg)", "Color", "Size", "Ideal For", "Search Keywords"],
-    ["FK-KRT-01-M", "Women Floral Printed Straight Cotton Kurti", "SellerKing", "1299", "549", "6204", "GST_5", "0.35", "Blue", "M", "Women", "cotton kurti, straight kurta"],
-    ["FK-KRT-01-L", "Women Floral Printed Straight Cotton Kurti", "SellerKing", "1299", "549", "6204", "GST_5", "0.35", "Blue", "L", "Women", "cotton kurti, straight kurta"],
+    ["", "", "", "", "", "", "", "", "", "", "", ""],
   ],
 };
 
 export const BulkListingMakerTool: React.FC<{ defaultMarket?: "meesho" | "flipkart" }> = ({ defaultMarket = "meesho" }) => {
   const [market, setMarket] = useState<"meesho" | "flipkart">(defaultMarket);
-  const [rows, setRows] = useState<string[][]>(SAMPLE_BULK_SHEETS[defaultMarket]);
+  const [rows, setRows] = useState<string[][]>(BLANK_BULK_SHEETS[defaultMarket]);
   const [fillCol, setFillCol] = useState(5);
   const [fillVal, setFillVal] = useState("INR / 5%");
 
   useEffect(() => {
     setMarket(defaultMarket);
-    setRows(SAMPLE_BULK_SHEETS[defaultMarket]);
+    setRows(BLANK_BULK_SHEETS[defaultMarket]);
   }, [defaultMarket]);
 
   const applyBatchFill = () => {
@@ -179,7 +176,6 @@ export const BulkListingMakerTool: React.FC<{ defaultMarket?: "meesho" | "flipka
 
   return (
     <div className="space-y-4">
-      <SampleDataBanner label="Sample bulk catalog sheet loaded. Switch between Meesho & Flipkart modes or upload your portal's empty .xlsx catalog template." onLoadSample={() => setRows(SAMPLE_BULK_SHEETS[market])} />
       <div className="card space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex gap-2">
@@ -189,7 +185,7 @@ export const BulkListingMakerTool: React.FC<{ defaultMarket?: "meesho" | "flipka
                 type="button"
                 onClick={() => {
                   setMarket(m);
-                  setRows(SAMPLE_BULK_SHEETS[m]);
+                  setRows(BLANK_BULK_SHEETS[m]);
                 }}
                 className={`btn text-xs capitalize ${market === m ? "btn-primary" : "btn-ghost"}`}
               >
@@ -459,7 +455,6 @@ export const MeeshoShippingReducerTool: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <SampleDataBanner label="Load sample product photo to generate 4 Meesho catalog slab-optimized image variants." onLoadSample={async () => runFile(await generateSampleProductImageFile())} />
       <div className="card space-y-4 p-5">
         <div className="grid gap-3 md:grid-cols-4">
           <div><label className="label">Upload Front Product Photo</label><input type="file" accept="image/*" className="input text-xs" onChange={(e) => e.target.files?.[0] && runFile(e.target.files[0])} /></div>
@@ -622,14 +617,6 @@ export const ProductInfographicMakerTool: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <SampleDataBanner
-        label="Load sample product photo to preview a 1500×1500 listing infographic."
-        onLoadSample={async () => {
-          const f = await generateSampleProductImageFile();
-          setProductImage(f);
-          await renderGraphic(f);
-        }}
-      />
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="card space-y-3 p-5 lg:col-span-5">
           <div><label className="label">Product Photo</label><input type="file" accept="image/*" className="input text-xs" onChange={(e) => setProductImage(e.target.files?.[0] || null)} /></div>
@@ -711,14 +698,6 @@ export const ProductPhotoResizerTool: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <SampleDataBanner
-        label="Load a sample product photo to test instant white-background cleanup & marketplace resizing."
-        onLoadSample={async () => {
-          const f = await generateSampleProductImageFile();
-          setFiles([f]);
-          await processBatch([f]);
-        }}
-      />
       <div className="card space-y-4 p-5">
         <div className="grid gap-3 md:grid-cols-4">
           <div><label className="label">Upload Photos (up to 50)</label><input type="file" multiple accept="image/*" className="input text-xs" onChange={(e) => setFiles(Array.from(e.target.files || []))} /></div>

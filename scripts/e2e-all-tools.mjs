@@ -1,6 +1,28 @@
 import { chromium } from "playwright-core";
 import fs from "node:fs";
 import path from "node:path";
+import { PDFDocument, StandardFonts } from "pdf-lib";
+
+function makeCsvUpload(name, csvText) {
+  return { name, mimeType: "text/csv", buffer: Buffer.from(csvText, "utf-8") };
+}
+
+function makeTinyPngUpload(name = "product-photo.png") {
+  // Valid 1x1 white PNG
+  const b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  return { name, mimeType: "image/png", buffer: Buffer.from(b64, "base64") };
+}
+
+async function makeTestLabelPdfUpload(name = "marketplace-labels.pdf") {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const p1 = doc.addPage([595, 842]);
+  p1.drawText("Meesho Tax Invoice & Shipping Label\nAWB: MEESHO12345\nOrder ID: ORD-M1\nBuyer: Ananya Sharma\nSKU: KURTI-M | Qty: 1", { x: 40, y: 740, size: 12, font });
+  const p2 = doc.addPage([595, 842]);
+  p2.drawText("Flipkart E-Kart Logistics Label\nTracking: FMPP998877\nOrder ID: OD-F2\nBuyer: Vikram Singh\nSKU: SAREE-RED | Qty: 1", { x: 40, y: 740, size: 12, font });
+  const bytes = await doc.save();
+  return { name, mimeType: "application/pdf", buffer: Buffer.from(bytes) };
+}
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
 const CHROME_PATH = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
@@ -38,7 +60,7 @@ async function expectDownload(page, triggerLocator, minBytes = 100) {
 const INTERACTIVE_PROBES = {
   // === 1. SHIPPING & LOGISTICS (13) ===
   "label-cropper": async (page) => {
-    await page.getByRole("button", { name: /Load 1-Click Sample Data/i }).click();
+    await page.locator('input[type="file"]').first().setInputFiles(await makeTestLabelPdfUpload());
     await page.getByRole("button", { name: /Crop & Build Ready PDF/i }).click();
     await page.getByText(/Total Labels/i).waitFor({ timeout: 10000 });
     await expectDownload(page, page.getByRole("button", { name: /Download Cropped Labels PDF/i }), 500);
@@ -46,7 +68,7 @@ const INTERACTIVE_PROBES = {
     return true;
   },
   "shipment-report": async (page) => {
-    await page.getByRole("button", { name: /Load 1-Click Sample Data/i }).click();
+    await page.locator('input[type="file"]').first().setInputFiles(await makeTestLabelPdfUpload());
     await page.getByText(/Signed Handover PDF/i).waitFor({ timeout: 10000 });
     await expectDownload(page, page.getByRole("button", { name: /Signed Handover PDF/i }), 400);
     return true;
@@ -83,6 +105,9 @@ const INTERACTIVE_PROBES = {
     return ticketLink;
   },
   "ecommerce-warehouse-location-optimisation": async (page) => {
+    await page.locator('input[type="file"]').first().setInputFiles(
+      makeCsvUpload("warehouse-orders.csv", "Order ID,City,Pincode,State\nO1,Mumbai,400001,Maharashtra\nO2,Delhi,110001,Delhi\nO3,Bengaluru,560001,Karnataka\nO4,Kolkata,700001,West Bengal"),
+    );
     await page.locator("select").first().selectOption("3");
     const txt = await page.locator("body").innerText();
     return /Recommended Hub #1/i.test(txt) && /Recommended Hub #3/i.test(txt);
@@ -114,13 +139,15 @@ const INTERACTIVE_PROBES = {
   },
   "address-pincode-checker": async (page) => {
     const main = page.locator("main");
-    const before = await main.innerText();
     await main.locator("textarea").first().fill("Order ID,Customer,Phone,Address,Payment,Item,Amount\nORD99,Riya,9876543210,12 MG Road Indore 452001,COD,Kurti,599\nORD100,FakeUser,12345,No Pin Road,COD,Bag,499");
     const after = await main.innerText();
-    return before.includes("Dispatch Safe") && after !== before && after.includes("Missing 6-digit pincode");
+    return after.includes("Dispatch Safe") && after.includes("Missing 6-digit pincode");
   },
   "cod-confirmation-tool": async (page) => {
     const main = page.locator("main");
+    await main.locator('input[type="file"]').first().setInputFiles(
+      makeCsvUpload("cod-orders.csv", "Order,Name,Phone,Amount,Address,Product,Payment\n#101,Riya,9876543210,599,12 MG Road 452001,Kurti,COD\n#102,Amit,9876543211,499,Delhi 110001,Top,Prepaid"),
+    );
     await main.locator("select").first().selectOption("hindi");
     const txt = await main.innerText();
     return txt.includes("Prepaid rows skipped: 1") && txt.includes("नमस्ते") && txt.includes("कन्फर्म");
@@ -193,7 +220,8 @@ const INTERACTIVE_PROBES = {
 
   // === 4. MARKETING & RETENTION (3) ===
   "thank-you-card-maker": async (page) => {
-    await page.getByRole("button", { name: /Load 1-Click Sample Data/i }).click();
+    await page.locator('input[type="file"]').first().setInputFiles(await makeTestLabelPdfUpload());
+    await page.waitForTimeout(300);
     await expectDownload(page, page.getByRole("button", { name: /Download A4 4-up Insert Cards PDF/i }), 500);
     return true;
   },
@@ -245,6 +273,9 @@ const INTERACTIVE_PROBES = {
 
   // === 7. MARKETPLACE FEES & PROFIT (10) ===
   "payment-reconciliation": async (page) => {
+    await page.locator('input[type="file"]').first().setInputFiles(
+      makeCsvUpload("recon.csv", "Order ID,SKU,Gross Amount,Net Settlement,Status\nORD1,KURTI-BLU-M,599,430,Delivered\nORD2,SAREE-RED-01,999,-120,RTO"),
+    );
     await page.getByRole("button", { name: /Generate AI Profit Summary/i }).click();
     await page.getByText(/Net Bank Settlement/i).first().waitFor({ timeout: 8000 });
     await expectDownload(page, page.getByRole("button", { name: /Export.*xlsx|Download.*xlsx/i }).first(), 500);
@@ -263,16 +294,25 @@ const INTERACTIVE_PROBES = {
     return before !== after && /RTO|Break-even|Margin/i.test(after);
   },
   "ads-report-analyzer": async (page) => {
+    await page.locator('input[type="file"]').first().setInputFiles(
+      makeCsvUpload("ads.csv", "Keyword,Spend,Sales,Orders\ncotton kurti,450,0,0\nprinted kurta,300,2400,4"),
+    );
     const negBtn = page.getByRole("button", { name: /Copy \d+ Negative Exact Keywords/i });
     const hasNeg = await negBtn.isVisible();
     await expectDownload(page, page.getByRole("button", { name: /Export Action Sheet/i }), 500);
     return hasNeg && (await page.locator("body").innerText()).includes("Break-Even ACOS");
   },
   "return-report-analyzer": async (page) => {
+    await page.locator('input[type="file"]').first().setInputFiles(
+      makeCsvUpload("returns.csv", "SKU,Reason,Fee Loss\nKURTI-BLU-M,Size issue,65\nKURTI-BLU-M,Quality,65"),
+    );
     await expectDownload(page, page.getByRole("button", { name: /Export|Excel/i }).first(), 500);
     return (await page.locator("body").innerText()).includes("KURTI-BLU-M");
   },
   "weight-dispute-checker": async (page) => {
+    await page.locator('input[type="file"]').first().setInputFiles(
+      makeCsvUpload("weight.csv", "Order ID,SKU,Billed Weight (g),Shipping Fee\nORD1,KURTI-BLU-M,1000,120"),
+    );
     await expectDownload(page, page.getByRole("button", { name: /Export|Excel|Dispute/i }).first(), 500);
     return (await page.locator("body").innerText()).includes("Estimated Claimable Overcharge");
   },
@@ -333,20 +373,20 @@ const INTERACTIVE_PROBES = {
     return badShown && txt.includes("Copy EN") && txt.includes("Copy HINGLISH") && txt.includes("Copy HI");
   },
   "pdf-editor": async (page) => {
-    await page.getByRole("button", { name: /Load 1-Click Sample Data/i }).click();
+    await page.locator('input[type="file"]').first().setInputFiles(await makeTestLabelPdfUpload());
     await page.getByRole("button", { name: /\+Text/i }).waitFor({ timeout: 10000 });
     await page.getByRole("button", { name: /\+Text/i }).click();
     return (await page.locator("body").innerText()).includes("(1 edits)");
   },
   "image-to-pdf": async (page) => {
-    await page.getByRole("button", { name: /Load 1-Click Sample Data/i }).click();
+    await page.locator('input[type="file"]').first().setInputFiles(makeTinyPngUpload());
     const btn = page.getByRole("button", { name: /Convert 1 Image\(s\) to PDF/i });
     await btn.waitFor({ timeout: 8000 });
     await expectDownload(page, btn, 500);
     return true;
   },
   "pdf-to-excel-converter": async (page) => {
-    await page.getByRole("button", { name: /Load 1-Click Sample Data/i }).click();
+    await page.locator('input[type="file"]').first().setInputFiles(await makeTestLabelPdfUpload());
     const btn = page.getByRole("button", { name: /Download Extracted \.xlsx/i });
     await btn.waitFor({ timeout: 10000 });
     await expectDownload(page, btn, 500);
@@ -370,7 +410,9 @@ const INTERACTIVE_PROBES = {
     return true;
   },
   "ifsc-code-finder": async (page) => {
-    await page.getByRole("button", { name: "SBIN0000691" }).click();
+    const main = page.locator("main");
+    await main.locator("input").first().fill("SBIN0000691");
+    await main.getByRole("button", { name: /Verify IFSC Branch/i }).click();
     await page.waitForTimeout(1500);
     const txt = await page.locator("body").innerText();
     return txt.includes("STATE BANK OF INDIA") || txt.includes("Bank Name");
@@ -387,6 +429,9 @@ const INTERACTIVE_PROBES = {
     return true;
   },
   "bank-statement-analyser": async (page) => {
+    await page.locator('input[type="file"]').first().setInputFiles(
+      makeCsvUpload("bank.csv", "Date,Narration,Debit,Credit\n2026-04-01,AMAZON PAYOUT,0,15400\n2026-04-02,DELHIVERY COURIER,1200,0"),
+    );
     await expectDownload(page, page.getByRole("button", { name: /Export Cashflow \.xlsx/i }), 500);
     return true;
   },
@@ -396,12 +441,17 @@ const INTERACTIVE_PROBES = {
     return true;
   },
   "bank-statement-merger": async (page) => {
-    await page.getByRole("button", { name: /Load 1-Click Sample Data/i }).click();
+    await page.locator('input[type="file"]').first().setInputFiles(
+      makeCsvUpload("bank.csv", "Date,Narration,Debit,Credit\n2026-04-01,AMAZON PAYOUT,0,15400\n2026-04-02,DELHIVERY COURIER,1200,0"),
+    );
     await expectDownload(page, page.getByRole("button", { name: /Export Merged \.xlsx/i }), 500);
     return true;
   },
   "duplicate-payment-detector": async (page) => {
     const main = page.locator("main");
+    await main.locator('input[type="file"]').first().setInputFiles(
+      makeCsvUpload("dups.csv", "Date,Narration,Debit,Credit\n2026-04-01,UPI DELHIVERY FREIGHT,4800,0\n2026-04-02,UPI DELHIVERY FREIGHT,4800,0"),
+    );
     const before = await main.innerText();
     await main.locator('input[type="number"]').nth(1).fill("5000");
     const after = await main.innerText();
@@ -454,6 +504,9 @@ const INTERACTIVE_PROBES = {
   },
   "gstr1-report-maker": async (page) => {
     const main = page.locator("main");
+    await main.locator('input[type="file"]').first().setInputFiles(
+      makeCsvUpload("mtr.csv", "Invoice Date,Receiver Name,Place Of Supply,HSN,Qty,Taxable Value,Rate\n2026-04-01,Buyer,Maharashtra,6204,2,1000,5"),
+    );
     await expectDownload(page, main.getByRole("button", { name: /GSTR-1 JSON/i }), 100);
     const txt = await main.innerText();
     return txt.includes("Table 7") && txt.includes("Table 12");
@@ -477,7 +530,7 @@ const INTERACTIVE_PROBES = {
     return true;
   },
   "meesho-shipping-charge-reducer": async (page) => {
-    await page.getByRole("button", { name: /Load 1-Click Sample Data/i }).click();
+    await page.locator('input[type="file"]').first().setInputFiles(makeTinyPngUpload());
     await page.getByText(/Clean White Frame/i).waitFor({ timeout: 10000 });
     await expectDownload(page, page.getByRole("button", { name: /Download All 4 Variants/i }), 500);
     return true;
@@ -494,14 +547,15 @@ const INTERACTIVE_PROBES = {
     return true;
   },
   "product-infographic-maker": async (page) => {
-    await page.getByRole("button", { name: /Load 1-Click Sample Data/i }).click();
+    await page.locator('input[type="file"]').first().setInputFiles(makeTinyPngUpload());
     await page.waitForTimeout(400);
     await expectDownload(page, page.getByRole("button", { name: /Download JPG/i }), 1000);
     return true;
   },
   "ecommerce-product-photo-resizer": async (page) => {
-    await page.getByRole("button", { name: /Load 1-Click Sample Data/i }).click();
-    await page.getByText(/sample-product-photo-amazon\.jpg/i).waitFor({ timeout: 10000 });
+    await page.locator('input[type="file"]').first().setInputFiles(makeTinyPngUpload());
+    await page.getByRole("button", { name: /Resize & Clean 1 Photo\(s\)/i }).click();
+    await page.getByText(/product-photo-amazon\.jpg/i).waitFor({ timeout: 10000 });
     await expectDownload(page, page.getByRole("button", { name: /Download/i }).first(), 500);
     return true;
   },
@@ -512,7 +566,10 @@ const INTERACTIVE_PROBES = {
 
   // === 11. MARKETBAAZ PRODUCT RESEARCH & BRAND LAUNCH (7) ===
   "sales-decoder": async (page) => {
-    await page.getByRole("button", { name: /High-Margin Cotton Kurti/i }).click();
+    const main = page.locator("main");
+    await main.locator('input[type="number"]').nth(0).fill("310");
+    await main.locator('input[type="number"]').nth(1).fill("599");
+    await main.locator('input[type="number"]').nth(2).fill("195");
     const txt = await page.locator("body").innerText();
     await expectDownload(page, page.getByRole("button", { name: /Download Report|Export.*PDF/i }).first(), 500);
     return txt.includes("STRONG OPPORTUNITY") && txt.includes("Profit Decoder") && txt.includes("Report #10");
