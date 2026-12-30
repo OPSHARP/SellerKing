@@ -131,7 +131,7 @@ function renderToolBody(slug: string, marketOverride?: "meesho" | "flipkart" | "
   switch (slug) {
     // Shipping (13)
     case "label-cropper":
-      return <Shipping.LabelCropperTool defaultMarket={marketOverride || "meesho"} />;
+      return <Shipping.LabelCropperTool defaultMarket={marketOverride || "auto"} />;
     case "shipment-report":
       return <Shipping.ShipmentReportTool />;
     case "dispatch-scan-checker":

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import JSZip from "jszip";
-import { Download, Video, Square, Camera, Search, CheckCircle2, AlertTriangle, ExternalLink, Save, RefreshCw } from "lucide-react";
+import { Download, Video, Square, Camera, Search, CheckCircle2, AlertTriangle, ExternalLink, Save, RefreshCw, Eye, ZoomIn, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { COURIER_PARTNERS } from "../data/shippingData";
 import { calcVolumetric, resolveShippingZone, round2 } from "../engines/calculators";
 import { listConnectedCameras, openBestCameraStream, pickSupportedVideoMime, type CameraDeviceInfo } from "../engines/camera";
@@ -21,9 +21,11 @@ import {
   downloadPdfBytes,
   drawSimpleStickerSheetPdf,
   extractPdfPages,
+  renderPdfPagesPreview,
   toWinAnsiSafe,
   type ExtractedPdfPage,
   type LabelCropOptions,
+  type LabelPageDetail,
 } from "../engines/pdfEngine";
 import { optimizeWarehouseLocations } from "../engines/reconcile";
 import {
@@ -55,12 +57,12 @@ function playScanBeep(kind: "ok" | "warn") {
 /* =========================================================================
  * 1. SHIPPING LABEL CROPPER
  * ========================================================================= */
-export const LabelCropperTool: React.FC<{ defaultMarket?: "meesho" | "flipkart" | "amazon" }> = ({
-  defaultMarket = "meesho",
+export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | "meesho" | "flipkart" | "amazon" }> = ({
+  defaultMarket = "auto",
 }) => {
   const vault = useMemo(() => loadSellerProfile(), []);
   const [files, setFiles] = useState<File[]>([]);
-  const [market, setMarket] = useState<"meesho" | "flipkart" | "amazon">(defaultMarket);
+  const [market, setMarket] = useState<"auto" | "meesho" | "flipkart" | "amazon">(defaultMarket);
   const [printSize, setPrintSize] = useState<LabelCropOptions["printSize"]>("thermal_4x6");
   const [sortBy, setSortBy] = useState<LabelCropOptions["sortBy"]>("courier_sku");
   const [invoiceMode, setInvoiceMode] = useState<LabelCropOptions["invoiceMode"]>("none");
@@ -81,17 +83,56 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "meesho" | "flipkart" 
   const [result, setResult] = useState<{
     labelPdf: Uint8Array;
     invoicePdf: Uint8Array | null;
-    summary: { totalLabels: number; couriers: Record<string, number>; skus: Record<string, number> };
+    summary: {
+      totalLabels: number;
+      couriers: Record<string, number>;
+      skus: Record<string, number>;
+      markets: Record<string, number>;
+      pageDetails: LabelPageDetail[];
+    };
   } | null>(null);
+  const [previewTab, setPreviewTab] = useState<"labels" | "invoices">("labels");
+  const [previewOffset, setPreviewOffset] = useState(0);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewTotalPages, setPreviewTotalPages] = useState(0);
+  const [previewPages, setPreviewPages] = useState<Array<{ pageNumber: number; dataUrl: string }>>([]);
+  const [zoomedPage, setZoomedPage] = useState<{ pageNumber: number; dataUrl: string } | null>(null);
 
   useEffect(() => {
     setMarket(defaultMarket);
   }, [defaultMarket]);
 
+  const loadPreviewBatch = async (pdfBytes: Uint8Array, offset: number) => {
+    setPreviewBusy(true);
+    try {
+      const want = [offset + 1, offset + 2, offset + 3, offset + 4];
+      const rendered = await renderPdfPagesPreview(pdfBytes, want, 1.15);
+      setPreviewTotalPages(rendered.totalPages);
+      setPreviewPages(rendered.pages);
+    } catch {
+      setPreviewTotalPages(0);
+      setPreviewPages([]);
+    } finally {
+      setPreviewBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!result) {
+      setPreviewPages([]);
+      setPreviewTotalPages(0);
+      return;
+    }
+    const targetBytes = previewTab === "invoices" && result.invoicePdf ? result.invoicePdf : result.labelPdf;
+    void loadPreviewBatch(targetBytes, previewOffset);
+  }, [result, previewTab, previewOffset]);
+
   const handleFiles = (list: FileList | null) => {
     if (!list) return;
     setFiles(Array.from(list));
     setResult(null);
+    setPreviewPages([]);
+    setPreviewOffset(0);
     setErr("");
   };
 
@@ -99,6 +140,8 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "meesho" | "flipkart" 
     const f = await generateSampleLabelPdfFile();
     setFiles([f]);
     setResult(null);
+    setPreviewPages([]);
+    setPreviewOffset(0);
     setErr("");
   };
 
@@ -109,6 +152,8 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "meesho" | "flipkart" 
     }
     setBusy(true);
     setErr("");
+    setPreviewTab("labels");
+    setPreviewOffset(0);
     try {
       const out = await cropShippingLabelsPdf(files, {
         market,
@@ -132,23 +177,29 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "meesho" | "flipkart" 
 
   return (
     <div className="space-y-5">
-      <SampleDataBanner label="No label PDF handy? Load a 3-page sample Meesho/Flipkart label PDF." onLoadSample={loadSample} />
+      <SampleDataBanner label="No label PDF handy? Load a 4-page mixed Meesho + Flipkart + Amazon sample label PDF." onLoadSample={loadSample} />
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="card space-y-4 p-5 lg:col-span-5">
           <div>
-            <label className="label">1. Marketplace Preset</label>
-            <div className="grid grid-cols-3 gap-2">
-              {(["meesho", "flipkart", "amazon"] as const).map((m) => (
+            <label className="label">1. Marketplace Mode (Auto Detects Mixed PDFs)</label>
+            <div className="grid grid-cols-4 gap-1.5">
+              {(["auto", "meesho", "flipkart", "amazon"] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
+                  data-testid={`label-market-${m}`}
                   onClick={() => setMarket(m)}
-                  className={`btn text-xs uppercase ${market === m ? "btn-primary" : "btn-ghost"}`}
+                  className={`btn px-2 text-xs uppercase ${market === m ? "btn-primary" : "btn-ghost"}`}
                 >
-                  {m}
+                  {m === "auto" ? "Auto" : m}
                 </button>
               ))}
             </div>
+            <p className="mt-1 text-[11px] text-muted">
+              {market === "auto"
+                ? "Auto mode reads every page separately and picks the right crop margins for mixed Meesho, Flipkart & Amazon PDFs."
+                : `Forces ${market.toUpperCase()} preset crop box across uploaded pages. Switch to Auto for mixed files.`}
+            </p>
           </div>
 
           <div>
@@ -278,7 +329,7 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "meesho" | "flipkart" 
             </div>
           ) : (
             <div className="mt-4 space-y-5">
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="rounded-2xl bg-soft p-3 text-center">
                   <div className="text-xs font-bold text-muted">Total Labels</div>
                   <div className="text-2xl font-black text-brand">{result.summary.totalLabels}</div>
@@ -291,7 +342,157 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "meesho" | "flipkart" 
                   <div className="text-xs font-bold text-muted">Distinct SKUs</div>
                   <div className="text-2xl font-black text-brand">{Object.keys(result.summary.skus).length}</div>
                 </div>
+                <div className="rounded-2xl bg-emerald-50 p-3 text-center">
+                  <div className="text-xs font-bold text-emerald-700">Auto Detected</div>
+                  <div className="mt-1 flex flex-wrap justify-center gap-1">
+                    {Object.entries(result.summary.markets).map(([mk, cnt]) => (
+                      <span key={mk} className="rounded bg-white px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-emerald-800 shadow-2xs">
+                        {mk}: {cnt}
+                      </span>
+                    ))}
+                  </div>
+                </div>
               </div>
+
+              {/* Before-Download Visual Preview Grid */}
+              <div data-testid="label-preview-panel" className="rounded-2xl border border-line bg-soft/50 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Eye className="h-4 w-4 text-accent-dark" />
+                    <span className="text-xs font-extrabold uppercase tracking-wide text-brand">
+                      Live Cropped Preview ({previewTotalPages || result.summary.totalLabels} pages)
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {result.invoicePdf && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPreviewTab("labels");
+                            setPreviewOffset(0);
+                          }}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${previewTab === "labels" ? "bg-brand text-white" : "bg-white text-slate-700"}`}
+                        >
+                          Labels
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPreviewTab("invoices");
+                            setPreviewOffset(0);
+                          }}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${previewTab === "invoices" ? "bg-brand text-white" : "bg-white text-slate-700"}`}
+                        >
+                          Invoices
+                        </button>
+                      </>
+                    )}
+                    {previewTotalPages > 4 && (
+                      <div className="flex items-center gap-1 text-[11px] font-bold">
+                        <button
+                          type="button"
+                          disabled={previewOffset === 0 || previewBusy}
+                          onClick={() => setPreviewOffset((o) => Math.max(0, o - 4))}
+                          className="rounded-lg border border-line bg-white p-1 disabled:opacity-40"
+                          aria-label="Previous preview pages"
+                        >
+                          <ChevronLeft className="h-3.5 w-3.5" />
+                        </button>
+                        <span className="px-1 text-slate-600">
+                          {previewOffset + 1}–{Math.min(previewTotalPages, previewOffset + 4)} / {previewTotalPages}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={previewOffset + 4 >= previewTotalPages || previewBusy}
+                          onClick={() => setPreviewOffset((o) => o + 4)}
+                          className="rounded-lg border border-line bg-white p-1 disabled:opacity-40"
+                          aria-label="Next preview pages"
+                        >
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {previewBusy ? (
+                  <div className="py-8 text-center text-xs font-semibold text-muted">
+                    Rendering cropped label preview before download...
+                  </div>
+                ) : previewPages.length === 0 ? (
+                  <div className="py-4 text-center text-xs text-muted">
+                    Summary ready below — click Download to save PDF.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {previewPages.map((pg) => {
+                      const info = result.summary.pageDetails[pg.pageNumber - 1];
+                      return (
+                        <button
+                          key={`${previewTab}-${pg.pageNumber}`}
+                          type="button"
+                          onClick={() => setZoomedPage(pg)}
+                          className="group relative flex flex-col overflow-hidden rounded-xl border border-line bg-white p-1.5 text-left transition hover:border-accent hover:shadow-md"
+                        >
+                          <img
+                            src={pg.dataUrl}
+                            alt={`Cropped label preview page ${pg.pageNumber}`}
+                            className="h-44 w-full rounded-lg border border-slate-100 bg-slate-50 object-contain"
+                          />
+                          <div className="mt-1.5 flex items-center justify-between gap-1 px-0.5 text-[10px]">
+                            <span className="font-extrabold text-brand">Pg {pg.pageNumber}</span>
+                            {info && previewTab === "labels" && (
+                              <span className="rounded bg-cream px-1.5 py-0.5 font-extrabold uppercase text-accent-dark">
+                                {info.appliedMarket}
+                              </span>
+                            )}
+                          </div>
+                          {info && previewTab === "labels" && (
+                            <div className="truncate px-0.5 text-[10px] font-semibold text-muted">
+                              {info.courier} · {info.sku}
+                            </div>
+                          )}
+                          <span className="absolute right-2.5 top-2.5 rounded-full bg-brand/80 p-1 text-white opacity-0 transition group-hover:opacity-100">
+                            <ZoomIn className="h-3 w-3" />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {zoomedPage && (
+                <div
+                  className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-xs"
+                  role="dialog"
+                  aria-modal="true"
+                  onClick={() => setZoomedPage(null)}
+                >
+                  <div
+                    className="relative max-h-[90vh] max-w-2xl overflow-auto rounded-2xl bg-white p-4 shadow-2xl"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="mb-2 flex items-center justify-between gap-4">
+                      <span className="text-sm font-black text-brand">Cropped Label Preview — Page {zoomedPage.pageNumber}</span>
+                      <button
+                        type="button"
+                        onClick={() => setZoomedPage(null)}
+                        aria-label="Close zoomed preview"
+                        className="rounded-lg p-1 text-slate-500 hover:bg-soft hover:text-brand"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <img
+                      src={zoomedPage.dataUrl}
+                      alt={`Zoomed cropped label page ${zoomedPage.pageNumber}`}
+                      className="max-h-[76vh] w-auto rounded-lg border border-line"
+                    />
+                  </div>
+                </div>
+              )}
 
               <div className="flex flex-wrap gap-3">
                 <button

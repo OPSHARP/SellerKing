@@ -25,13 +25,14 @@ export interface ExtractedPdfPage {
 
 function parseMetaFromText(text: string): Omit<ExtractedPdfPage, "pageNumber" | "text" | "lines" | "width" | "height"> {
   const lower = text.toLowerCase();
-  const detectedMarket = lower.includes("meesho")
-    ? "meesho"
-    : lower.includes("flipkart") || lower.includes("ekart")
-      ? "flipkart"
-      : lower.includes("amazon") || lower.includes("easy ship")
-        ? "amazon"
-        : "unknown";
+  const detectedMarket =
+    lower.includes("meesho") || lower.includes("valmo") || lower.includes("fashnear") || lower.includes("sub order")
+      ? "meesho"
+      : lower.includes("flipkart") || lower.includes("ekart") || lower.includes("instakart") || lower.includes("e-kart")
+        ? "flipkart"
+        : lower.includes("amazon") || lower.includes("easy ship") || lower.includes("amzn") || lower.includes("asspl")
+          ? "amazon"
+          : "unknown";
 
   const courierMatch = text.match(/\b(Valmo|Delhivery|Xpressbees|Shadowfax|Ekart|Blue Dart|Ecom Express|DTDC|ATS|Amazon)\b/i);
   const awbMatch = text.match(/(?:AWB|Tracking|Waybill)[:\s#-]*([A-Z0-9]{8,20})/i) || text.match(/\b([A-Z]{2,4}\d{8,14}|\d{11,16})\b/);
@@ -107,8 +108,37 @@ export async function renderPdfPageToDataUrl(fileBytes: Uint8Array, pageNum = 1,
   return canvas.toDataURL("image/png");
 }
 
+export async function renderPdfPagesPreview(
+  fileBytes: Uint8Array,
+  pageNumbers: number[],
+  scale = 1.15,
+): Promise<{ totalPages: number; pages: Array<{ pageNumber: number; dataUrl: string }> }> {
+  const doc = await pdfjsLib.getDocument({ data: fileBytes.slice() }).promise;
+  const totalPages = doc.numPages;
+  const uniqueNums = [...new Set(pageNumbers.filter((n) => n >= 1 && n <= totalPages))];
+  const pages: Array<{ pageNumber: number; dataUrl: string }> = [];
+  for (const num of uniqueNums) {
+    const page = await doc.getPage(num);
+    const vp = page.getViewport({ scale });
+    const canvas = document.createElement("canvas");
+    canvas.width = vp.width;
+    canvas.height = vp.height;
+    const ctx = canvas.getContext("2d")!;
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    pages.push({ pageNumber: num, dataUrl: canvas.toDataURL("image/png") });
+  }
+  return { totalPages, pages };
+}
+
+export interface LabelCropBox {
+  topPct: number;
+  bottomPct: number;
+  leftPct: number;
+  rightPct: number;
+}
+
 export interface LabelCropOptions {
-  market: "meesho" | "flipkart" | "amazon";
+  market: "auto" | "meesho" | "flipkart" | "amazon";
   printSize: "thermal_4x6" | "thermal_3x5" | "a4_4up";
   sortBy: "original" | "courier" | "sku" | "courier_sku";
   skuOverlay: boolean;
@@ -116,21 +146,110 @@ export interface LabelCropOptions {
   reviewRequest: boolean;
   invoiceMode: "none" | "separate_a4" | "separate_thermal" | "after_label" | "below_label";
   cropMode: "auto" | "custom";
-  customBox: { topPct: number; bottomPct: number; leftPct: number; rightPct: number };
+  customBox: LabelCropBox;
+}
+
+export interface LabelPageDetail {
+  outputPage: number;
+  detectedMarket: "meesho" | "flipkart" | "amazon" | "unknown";
+  appliedMarket: "meesho" | "flipkart" | "amazon";
+  courier: string;
+  sku: string;
+  qty: number;
+  awb: string;
+  fileName: string;
+}
+
+/**
+ * Resolves exact crop margins per PDF page so mixed uploads (Meesho + Flipkart + Amazon)
+ * and already-thermal 4x6 pages each receive tailored crop coordinates.
+ */
+export function resolveLabelCropBox(
+  meta: Pick<ExtractedPdfPage, "detectedMarket" | "lines" | "width" | "height">,
+  pageWidth: number,
+  pageHeight: number,
+  opts: Pick<LabelCropOptions, "market" | "cropMode" | "customBox">,
+): { box: LabelCropBox; appliedMarket: "meesho" | "flipkart" | "amazon" } {
+  const detected = meta.detectedMarket !== "unknown" ? meta.detectedMarket : "meesho";
+  const appliedMarket: "meesho" | "flipkart" | "amazon" = opts.market === "auto" ? detected : opts.market;
+
+  if (opts.cropMode === "custom") {
+    return { box: opts.customBox, appliedMarket };
+  }
+
+  // Already a single thermal label (e.g. 4x6 / 3x5 Amazon PDF) -> preserve full label without chopping bottom half
+  if (pageWidth <= 430 && pageHeight <= 540) {
+    return { box: { topPct: 2, bottomPct: 2, leftPct: 2, rightPct: 2 }, appliedMarket };
+  }
+
+  // Detect optional mid-page Tax Invoice / Cut Here divider line Y from PDF coordinates
+  let splitBottomPct: number | null = null;
+  for (const line of meta.lines || []) {
+    if (
+      line.y >= pageHeight * 0.34 &&
+      line.y <= pageHeight * 0.6 &&
+      /\b(tax\s*invoice|fold\s*here|cut\s*here|bill\s*of\s*supply|retail\s*invoice)\b/i.test(line.text)
+    ) {
+      const candidate = Math.round(((line.y + 12) / pageHeight) * 100);
+      if (candidate >= 44 && candidate <= 58) {
+        splitBottomPct = candidate;
+        break;
+      }
+    }
+  }
+
+  if (appliedMarket === "flipkart") {
+    // Check if upper-half text sits centered inside ~26%..74% column (classic Flipkart A4 sheet)
+    const upperItems = (meta.lines || [])
+      .filter((l) => l.y > pageHeight * 0.52)
+      .flatMap((l) => l.items);
+    const minX = upperItems.length ? Math.min(...upperItems.map((i) => i.x)) : 0;
+    const isCenteredFlipkart = upperItems.length > 0 && minX >= pageWidth * 0.19;
+    if (isCenteredFlipkart) {
+      return {
+        box: { topPct: 4, bottomPct: splitBottomPct ?? 52, leftPct: 24, rightPct: 24 },
+        appliedMarket,
+      };
+    }
+    return {
+      box: { topPct: 4, bottomPct: splitBottomPct ?? 50, leftPct: 4, rightPct: 4 },
+      appliedMarket,
+    };
+  }
+
+  if (appliedMarket === "amazon") {
+    return {
+      box: { topPct: 4, bottomPct: splitBottomPct ?? 49, leftPct: 4, rightPct: 4 },
+      appliedMarket,
+    };
+  }
+
+  return {
+    box: { topPct: 4, bottomPct: splitBottomPct ?? 50, leftPct: 4, rightPct: 4 },
+    appliedMarket,
+  };
 }
 
 export async function cropShippingLabelsPdf(files: File[], opts: LabelCropOptions): Promise<{
   labelPdf: Uint8Array;
   invoicePdf: Uint8Array | null;
-  summary: { totalLabels: number; couriers: Record<string, number>; skus: Record<string, number> };
+  summary: {
+    totalLabels: number;
+    couriers: Record<string, number>;
+    skus: Record<string, number>;
+    markets: Record<string, number>;
+    pageDetails: LabelPageDetail[];
+  };
 }> {
   interface PageRef {
     srcDoc: PDFDocument;
     pageIndex: number;
     meta: ExtractedPdfPage;
+    fileName: string;
   }
 
   const loaded: PageRef[] = [];
+  const fallbackMarket = opts.market === "auto" ? "unknown" : opts.market;
   for (const file of files) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const srcDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
@@ -139,13 +258,14 @@ export async function cropShippingLabelsPdf(files: File[], opts: LabelCropOption
       loaded.push({
         srcDoc,
         pageIndex: i,
+        fileName: file.name,
         meta: metas[i] || {
           pageNumber: i + 1,
           text: "",
           lines: [],
           width: 595,
           height: 842,
-          detectedMarket: opts.market,
+          detectedMarket: fallbackMarket,
           courier: "Standard",
           awb: "",
           orderId: "",
@@ -188,16 +308,8 @@ export async function cropShippingLabelsPdf(files: File[], opts: LabelCropOption
 
   const couriers: Record<string, number> = {};
   const skus: Record<string, number> = {};
-
-  // Determine crop fractions
-  const cropBox =
-    opts.cropMode === "custom"
-      ? opts.customBox
-      : opts.market === "meesho"
-        ? { topPct: 4, bottomPct: 50, leftPct: 4, rightPct: 4 }
-        : opts.market === "flipkart"
-          ? { topPct: 4, bottomPct: 52, leftPct: 26, rightPct: 26 }
-          : { topPct: 4, bottomPct: 50, leftPct: 4, rightPct: 4 };
+  const markets: Record<string, number> = {};
+  const pageDetails: LabelPageDetail[] = [];
 
   if (opts.printSize === "a4_4up") {
     let quadIdx = 0;
@@ -206,6 +318,7 @@ export async function cropShippingLabelsPdf(files: File[], opts: LabelCropOption
       if (quadIdx > 0 && quadIdx % 4 === 0) currentPage = outPdf.addPage([595, 842]);
       const srcPage = ref.srcDoc.getPage(ref.pageIndex);
       const { width, height } = srcPage.getSize();
+      const { box: cropBox, appliedMarket } = resolveLabelCropBox(ref.meta, width, height, opts);
       const left = (cropBox.leftPct / 100) * width;
       const right = width - (cropBox.rightPct / 100) * width;
       const bottom = (cropBox.bottomPct / 100) * height;
@@ -240,12 +353,24 @@ export async function cropShippingLabelsPdf(files: File[], opts: LabelCropOption
       }
       couriers[ref.meta.courier] = (couriers[ref.meta.courier] || 0) + 1;
       skus[ref.meta.sku] = (skus[ref.meta.sku] || 0) + ref.meta.qty;
+      markets[appliedMarket] = (markets[appliedMarket] || 0) + 1;
+      pageDetails.push({
+        outputPage: outPdf.getPageCount(),
+        detectedMarket: ref.meta.detectedMarket,
+        appliedMarket,
+        courier: ref.meta.courier,
+        sku: ref.meta.sku,
+        qty: ref.meta.qty,
+        awb: ref.meta.awb,
+        fileName: ref.fileName,
+      });
       quadIdx++;
     }
   } else {
     for (const ref of sorted) {
       const srcPage = ref.srcDoc.getPage(ref.pageIndex);
       const { width, height } = srcPage.getSize();
+      const { box: cropBox, appliedMarket } = resolveLabelCropBox(ref.meta, width, height, opts);
       const left = (cropBox.leftPct / 100) * width;
       const right = width - (cropBox.rightPct / 100) * width;
       const bottom = (cropBox.bottomPct / 100) * height;
@@ -339,13 +464,24 @@ export async function cropShippingLabelsPdf(files: File[], opts: LabelCropOption
 
       couriers[ref.meta.courier] = (couriers[ref.meta.courier] || 0) + 1;
       skus[ref.meta.sku] = (skus[ref.meta.sku] || 0) + ref.meta.qty;
+      markets[appliedMarket] = (markets[appliedMarket] || 0) + 1;
+      pageDetails.push({
+        outputPage: pageDetails.length + 1,
+        detectedMarket: ref.meta.detectedMarket,
+        appliedMarket,
+        courier: ref.meta.courier,
+        sku: ref.meta.sku,
+        qty: ref.meta.qty,
+        awb: ref.meta.awb,
+        fileName: ref.fileName,
+      });
     }
   }
 
   return {
     labelPdf: await outPdf.save(),
     invoicePdf: invPdf ? await invPdf.save() : null,
-    summary: { totalLabels: sorted.length, couriers, skus },
+    summary: { totalLabels: sorted.length, couriers, skus, markets, pageDetails },
   };
 }
 

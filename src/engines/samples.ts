@@ -82,17 +82,22 @@ export async function generateSampleLabelPdfFile(): Promise<File> {
     { market: "Meesho", courier: "Valmo", awb: "VLM908172635", order: "ORD-88201", sku: "KURTI-BLU-M", qty: 1, buyer: "Asha Verma", city: "Pune 411001" },
     { market: "Meesho", courier: "Delhivery", awb: "DLV445566778", order: "ORD-88202", sku: "SAREE-RED-01", qty: 2, buyer: "Priya Nair", city: "Bengaluru 560001" },
     { market: "Flipkart", courier: "Ekart", awb: "EKT112233445", order: "OD332211009", sku: "TEE-BLK-L", qty: 1, buyer: "Rahul Sharma", city: "Delhi 110001" },
+    { market: "Amazon", courier: "ATS", awb: "ATS778899001", order: "402-1122334", sku: "USB-CABLE-02", qty: 1, buyer: "Rohan Mehta", city: "Mumbai 400001" },
   ];
 
   for (const l of labels) {
     const page = pdf.addPage([595, 842]);
-    // Label top half
-    page.drawRectangle({ x: 30, y: 440, width: 535, height: 370, borderColor: rgb(0.1, 0.1, 0.15), borderWidth: 1.5 });
-    page.drawText(`${l.market.toUpperCase()} SHIPPING LABEL (${l.courier})`, { x: 48, y: 780, size: 15, font: bold });
-    page.drawText(`AWB: ${l.awb}`, { x: 48, y: 750, size: 13, font: bold });
-    page.drawText(`Deliver To: ${l.buyer}, ${l.city}`, { x: 48, y: 715, size: 12, font: reg });
-    page.drawText(`Order ID: ${l.order}   |   SKU: ${l.sku}   |   Qty: ${l.qty}`, { x: 48, y: 685, size: 11, font: reg });
-    page.drawText(`COD COLLECTABLE: Rs. 599.00`, { x: 48, y: 650, size: 12, font: bold });
+    // Label top half (centered column for Flipkart, standard full-top for Meesho/Amazon)
+    const isFlipkart = l.market === "Flipkart";
+    const lx = isFlipkart ? 155 : 30;
+    const lw = isFlipkart ? 285 : 535;
+    const padX = lx + 14;
+    page.drawRectangle({ x: lx, y: 440, width: lw, height: 370, borderColor: rgb(0.1, 0.1, 0.15), borderWidth: 1.5 });
+    page.drawText(`${l.market.toUpperCase()} LABEL (${l.courier})`, { x: padX, y: 780, size: isFlipkart ? 12 : 15, font: bold });
+    page.drawText(`AWB: ${l.awb}`, { x: padX, y: 750, size: isFlipkart ? 11 : 13, font: bold });
+    page.drawText(`Deliver To: ${l.buyer}, ${l.city}`, { x: padX, y: 715, size: isFlipkart ? 9.5 : 12, font: reg });
+    page.drawText(`Order ID: ${l.order} | SKU: ${l.sku} | Qty: ${l.qty}`, { x: padX, y: 685, size: isFlipkart ? 8.5 : 11, font: reg });
+    page.drawText(`COD COLLECTABLE: Rs. 599.00`, { x: padX, y: 650, size: isFlipkart ? 10 : 12, font: bold });
     // Tax invoice bottom half
     page.drawRectangle({ x: 30, y: 40, width: 535, height: 370, borderColor: rgb(0.5, 0.55, 0.65), borderWidth: 1 });
     page.drawText(`TAX INVOICE — ${l.market} Seller`, { x: 48, y: 380, size: 13, font: bold });

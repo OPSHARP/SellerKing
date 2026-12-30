@@ -4,6 +4,7 @@ import { TOOL_ICON_SPECS } from "../src/components/ToolIcon";
 import { ALL_COUNTRIES, ALL_ISO_CODES, detectAutoCountryGeo, getCountryMeta } from "../src/engines/country";
 import { CATEGORY_HINGLISH, UI_COPY } from "../src/i18n/translations";
 import { formatCameraError, isCameraContextSupported, pickSupportedVideoMime } from "../src/engines/camera";
+import { resolveLabelCropBox } from "../src/engines/pdfEngine";
 import {
   calcBoxSize,
   calcChinaImport,
@@ -472,5 +473,43 @@ describe("Pro-Seller Audit Bug Regressions", () => {
       expect(tool.tagline.length).toBeGreaterThan(5);
     }
     expect(findTool("amazon-demand-finder")?.tool.slug).toBe("country-trending-product-finder");
+  });
+
+  it("auto-detects mixed Meesho, centered Flipkart, Amazon, and pre-cropped 4x6 label coordinates", () => {
+    const meesho = resolveLabelCropBox(
+      { detectedMarket: "meesho", lines: [{ y: 780, text: "MEESHO LABEL", items: [{ x: 48, text: "MEESHO" }] }], width: 595, height: 842 },
+      595,
+      842,
+      { market: "auto", cropMode: "auto", customBox: { topPct: 4, bottomPct: 50, leftPct: 4, rightPct: 4 } },
+    );
+    expect(meesho.appliedMarket).toBe("meesho");
+    expect(meesho.box.leftPct).toBe(4);
+
+    const centeredFlipkart = resolveLabelCropBox(
+      {
+        detectedMarket: "flipkart",
+        lines: [
+          { y: 780, text: "FLIPKART EKART", items: [{ x: 170, text: "FLIPKART" }] },
+          { y: 390, text: "TAX INVOICE", items: [{ x: 48, text: "TAX INVOICE" }] },
+        ],
+        width: 595,
+        height: 842,
+      },
+      595,
+      842,
+      { market: "auto", cropMode: "auto", customBox: { topPct: 4, bottomPct: 50, leftPct: 4, rightPct: 4 } },
+    );
+    expect(centeredFlipkart.appliedMarket).toBe("flipkart");
+    expect(centeredFlipkart.box.leftPct).toBe(24);
+    expect(centeredFlipkart.box.bottomPct).toBe(48);
+
+    const thermalAmazon = resolveLabelCropBox(
+      { detectedMarket: "amazon", lines: [{ y: 390, text: "AMAZON ATS", items: [{ x: 20, text: "AMAZON" }] }], width: 288, height: 432 },
+      288,
+      432,
+      { market: "auto", cropMode: "auto", customBox: { topPct: 4, bottomPct: 50, leftPct: 4, rightPct: 4 } },
+    );
+    expect(thermalAmazon.appliedMarket).toBe("amazon");
+    expect(thermalAmazon.box.bottomPct).toBe(2);
   });
 });
