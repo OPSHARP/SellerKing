@@ -60,7 +60,7 @@ export function sortBySellerPriority(list: ToolDef[]): ToolDef[] {
 }
 
 export const TOOLS: ToolDef[] = [
-  // A. SHIPPING (13)
+  // PRIORITY TOP 3 SELLER TOOLS FIRST
   {
     slug: "label-cropper",
     name: "Shipping Label Cropper",
@@ -72,6 +72,31 @@ export const TOOLS: ToolDef[] = [
     tags: ["4×6 / A4 6-up", "SKU & Size Sort", "Auto Detect"],
     popular: true,
   },
+  {
+    slug: "ecommerce-price-profit-calculator-india",
+    name: "Price Calculator (Amazon / Flipkart / Meesho)",
+    short: "Price Calculator",
+    group: "ads",
+    tagline: "Side-by-side Amazon, Flipkart & Meesho selling price",
+    description: "Compute exact selling price (49/99 rounding), break-even price, return/RTO cost, Net GST after ITC & profit across all 3 marketplaces.",
+    markets: ["meesho", "flipkart", "amazon"],
+    tags: ["ITC GST", "49/99 price", "Editable fees"],
+    popular: true,
+  },
+  {
+    slug: "payment-reconciliation",
+    name: "Profit & Loss / Payment Reconciliation",
+    short: "Profit & Loss",
+    group: "ads",
+    tagline: "Monthly Profit & Loss statement + settlement CSV P&L audit",
+    description: "Calculate monthly/order Profit & Loss across gross sales, returns, COGS, fees, ads & overheads, plus reconcile Amazon/Flipkart/Meesho payment reports order-by-order.",
+    markets: ["meesho", "flipkart", "amazon"],
+    tags: ["Profit & Loss", "SKU P&L", "Excel + PDF"],
+    usesServerApi: true,
+    popular: true,
+  },
+
+  // A. SHIPPING (remaining 12)
   {
     slug: "shipment-report",
     name: "Daily Shipment Report",
@@ -368,30 +393,7 @@ export const TOOLS: ToolDef[] = [
     tags: ["36 States", "GST / Udyam", "Notif. 34/2023"],
   },
 
-  // G. FEES & PROFIT (10)
-  {
-    slug: "ecommerce-price-profit-calculator-india",
-    name: "Price Calculator (Amazon / Flipkart / Meesho)",
-    short: "Price Calculator",
-    group: "ads",
-    tagline: "Side-by-side Amazon, Flipkart & Meesho selling price",
-    description: "Compute exact selling price (49/99 rounding), break-even price, return/RTO cost, Net GST after ITC & profit across all 3 marketplaces.",
-    markets: ["meesho", "flipkart", "amazon"],
-    tags: ["ITC GST", "49/99 price", "Editable fees"],
-    popular: true,
-  },
-  {
-    slug: "payment-reconciliation",
-    name: "Profit & Loss / Payment Reconciliation",
-    short: "Profit & Loss",
-    group: "ads",
-    tagline: "Monthly Profit & Loss statement + settlement CSV P&L audit",
-    description: "Calculate monthly/order Profit & Loss across gross sales, returns, COGS, fees, ads & overheads, plus reconcile Amazon/Flipkart/Meesho payment reports order-by-order.",
-    markets: ["meesho", "flipkart", "amazon"],
-    tags: ["Profit & Loss", "SKU P&L", "Excel + PDF"],
-    usesServerApi: true,
-    popular: true,
-  },
+  // G. FEES & PROFIT (remaining 8)
   {
     slug: "return-loss-calculator",
     name: "Return Loss Calculator",

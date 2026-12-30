@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Search, Sparkles, ArrowRight, CheckCircle2, HelpCircle, Globe, RotateCcw } from "lucide-react";
-import { CATEGORIES, TOOLS, TOP_PRIORITY_SLUGS, sortBySellerPriority, type ToolGroupId } from "../data/catalog";
+import { CATEGORIES, TOOLS, sortBySellerPriority, type ToolDef, type ToolGroupId } from "../data/catalog";
 import { SITE_DESCRIPTION, SITE_KEYWORDS, SITE_TITLE_DEFAULT } from "../constants/seo";
 import { useSeo } from "../hooks/useSeo";
 import { faqPageJsonLd, organizationJsonLd, websiteJsonLd } from "../services/seo/structured-data";
@@ -89,23 +89,54 @@ export const HomePage: React.FC = () => {
       .catch(() => {});
   }, []);
 
-  const filteredTools = TOOLS.filter((t) => {
-    if (activeGroup !== "all" && t.group !== activeGroup) return false;
-    if (!query.trim()) return true;
-    const q = query.toLowerCase();
-    return (
-      t.name.toLowerCase().includes(q) ||
-      t.short.toLowerCase().includes(q) ||
-      t.tagline.toLowerCase().includes(q) ||
-      t.description.toLowerCase().includes(q) ||
-      t.slug.toLowerCase().includes(q) ||
-      t.tags.some((tg) => tg.toLowerCase().includes(q)) ||
-      (t.markets || []).some((m) => m.toLowerCase().includes(q))
-    );
-  });
+  const filteredTools = sortBySellerPriority(
+    TOOLS.filter((t) => {
+      if (activeGroup !== "all" && t.group !== activeGroup) return false;
+      if (!query.trim()) return true;
+      const q = query.toLowerCase();
+      return (
+        t.name.toLowerCase().includes(q) ||
+        t.short.toLowerCase().includes(q) ||
+        t.tagline.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q) ||
+        t.slug.toLowerCase().includes(q) ||
+        t.tags.some((tg) => tg.toLowerCase().includes(q)) ||
+        (t.markets || []).some((m) => m.toLowerCase().includes(q))
+      );
+    }),
+  );
 
   const popularTools = sortBySellerPriority(TOOLS.filter((t) => t.popular));
-  const coreTools = sortBySellerPriority(TOOLS.filter((t) => (TOP_PRIORITY_SLUGS as readonly string[]).includes(t.slug)));
+
+  const renderToolCard = (tool: ToolDef) => (
+    <div
+      key={tool.slug}
+      className="card group relative flex items-start gap-4 p-4 transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
+    >
+      <ToolIcon slug={tool.slug} group={tool.group} sizeClass="h-12 w-12" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="text-sm font-extrabold text-brand group-hover:text-accent-dark">
+            <Link to={`/tools/${tool.slug}`} className="after:absolute after:inset-0 focus:outline-none">
+              {tool.name}
+            </Link>
+          </h3>
+          <div className="relative z-20 flex shrink-0 items-center gap-1.5">
+            <ToolInfoTip tool={tool} size="sm" />
+            <ArrowRight className="h-3.5 w-3.5 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-accent" />
+          </div>
+        </div>
+        <p className="mt-1 text-xs text-muted line-clamp-2">{tool.tagline}</p>
+        <div className="mt-2.5 flex flex-wrap gap-1">
+          {tool.tags.slice(0, 3).map((tag) => (
+            <span key={tag} className="rounded-md bg-soft px-2 py-0.5 text-[10px] font-bold text-slate-600">
+              {tag}
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-12 pb-14">
@@ -235,7 +266,7 @@ export const HomePage: React.FC = () => {
                 <span>{tCopy.popularAction}</span>
               </div>
               <div className="grid gap-2.5 sm:grid-cols-2">
-                {popularTools.slice(0, 8).map((tool, idx) => (
+                {popularTools.slice(0, 8).map((tool) => (
                   <div
                     key={tool.slug}
                     className="relative flex items-center gap-2.5 rounded-2xl bg-white/10 p-2.5 transition hover:bg-white/20"
@@ -246,7 +277,7 @@ export const HomePage: React.FC = () => {
                         to={`/tools/${tool.slug}`}
                         className="block truncate text-xs font-extrabold text-white after:absolute after:inset-0 focus:outline-none"
                       >
-                        {idx < 3 ? `${idx + 1}. ` : ""}{tool.short}
+                        {tool.short}
                       </Link>
                       <div className="truncate text-[11px] text-slate-300">{tool.tags[0]}</div>
                     </div>
@@ -263,56 +294,6 @@ export const HomePage: React.FC = () => {
 
       {/* Category Filter + Full 85-Tool Catalog */}
       <section id="catalog" className="mx-auto max-w-7xl space-y-6 px-4">
-        {activeGroup === "all" && !query.trim() && (
-          <div className="space-y-3" data-testid="top-core-tools">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-2">
-              <div>
-                <h2 className="text-xl font-black text-brand">{tCopy.coreToolsTitle}</h2>
-                <p className="text-xs text-muted">{tCopy.coreToolsSub}</p>
-              </div>
-            </div>
-            <div className="grid gap-4 md:grid-cols-3">
-              {coreTools.map((tool, idx) => (
-                <div
-                  key={`core-${tool.slug}`}
-                  className="card group relative flex items-start gap-4 border-accent/40 bg-gradient-to-br from-white to-cream/50 p-4 transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
-                >
-                  <div className="relative shrink-0">
-                    <ToolIcon slug={tool.slug} group={tool.group} sizeClass="h-12 w-12" />
-                    <span className="absolute -left-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[10px] font-black text-amber-300 shadow">
-                      {idx + 1}
-                    </span>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-sm font-extrabold text-brand group-hover:text-accent-dark">
-                        <Link
-                          to={`/tools/${tool.slug}`}
-                          className="after:absolute after:inset-0 focus:outline-none"
-                        >
-                          {idx + 1}. {tool.short}
-                        </Link>
-                      </h3>
-                      <div className="relative z-20 flex shrink-0 items-center gap-1.5">
-                        <ToolInfoTip tool={tool} size="sm" />
-                        <ArrowRight className="h-3.5 w-3.5 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-accent" />
-                      </div>
-                    </div>
-                    <p className="mt-1 text-xs text-muted line-clamp-2">{tool.tagline}</p>
-                    <div className="mt-2.5 flex flex-wrap gap-1">
-                      {tool.tags.slice(0, 3).map((tag) => (
-                        <span key={tag} className="rounded-md bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700 ring-1 ring-line">
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -333,63 +314,33 @@ export const HomePage: React.FC = () => {
           ))}
         </div>
 
-        {(activeGroup === "all" && !query.trim()
-          ? CATEGORIES
-          : CATEGORIES.filter((c) => activeGroup === "all" || c.id === activeGroup)
-        ).map((cat) => {
-          const groupTools = filteredTools.filter((t) => t.group === cat.id);
-          if (!groupTools.length) return null;
-          return (
-            <div key={cat.id} className="space-y-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-2">
-                <div>
-                  <h2 className="text-xl font-black text-brand">
-                    {langMode === "hinglish" ? CATEGORY_HINGLISH[cat.id].name : cat.name}{" "}
-                    <span className="text-sm font-bold text-accent-dark">({groupTools.length})</span>
-                  </h2>
-                  <p className="text-xs text-muted">
-                    {langMode === "hinglish" ? CATEGORY_HINGLISH[cat.id].description : cat.description}
-                  </p>
+        {activeGroup === "all" ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="all-tools-grid">
+            {filteredTools.map(renderToolCard)}
+          </div>
+        ) : (
+          CATEGORIES.filter((c) => c.id === activeGroup).map((cat) => {
+            if (!filteredTools.length) return null;
+            return (
+              <div key={cat.id} className="space-y-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-2">
+                  <div>
+                    <h2 className="text-xl font-black text-brand">
+                      {langMode === "hinglish" ? CATEGORY_HINGLISH[cat.id].name : cat.name}{" "}
+                      <span className="text-sm font-bold text-accent-dark">({filteredTools.length})</span>
+                    </h2>
+                    <p className="text-xs text-muted">
+                      {langMode === "hinglish" ? CATEGORY_HINGLISH[cat.id].description : cat.description}
+                    </p>
+                  </div>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="all-tools-grid">
+                  {filteredTools.map(renderToolCard)}
                 </div>
               </div>
-
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {groupTools.map((tool) => (
-                  <div
-                    key={tool.slug}
-                    className="card group relative flex items-start gap-4 p-4 transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
-                  >
-                    <ToolIcon slug={tool.slug} group={tool.group} sizeClass="h-12 w-12" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="text-sm font-extrabold text-brand group-hover:text-accent-dark">
-                          <Link
-                            to={`/tools/${tool.slug}`}
-                            className="after:absolute after:inset-0 focus:outline-none"
-                          >
-                            {tool.name}
-                          </Link>
-                        </h3>
-                        <div className="relative z-20 flex shrink-0 items-center gap-1.5">
-                          <ToolInfoTip tool={tool} size="sm" />
-                          <ArrowRight className="h-3.5 w-3.5 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-accent" />
-                        </div>
-                      </div>
-                      <p className="mt-1 text-xs text-muted line-clamp-2">{tool.tagline}</p>
-                      <div className="mt-2.5 flex flex-wrap gap-1">
-                        {tool.tags.slice(0, 3).map((tag) => (
-                          <span key={tag} className="rounded-md bg-soft px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          );
-        })}
+            );
+          })
+        )}
 
         {filteredTools.length === 0 && (
           <div className="card p-10 text-center text-sm text-muted">
