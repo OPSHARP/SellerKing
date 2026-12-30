@@ -25,7 +25,7 @@ app.use(
         imgSrc: ["'self'", "data:", "blob:", "https:"],
         mediaSrc: ["'self'", "blob:", "mediastream:"],
         connectSrc: ["'self'", "https://ifsc.razorpay.com", "https://fonts.googleapis.com"],
-        frameSrc: ["'self'"],
+        frameSrc: ["'self'", "blob:"],
         workerSrc: ["'self'", "blob:"],
         objectSrc: ["'none'"],
         frameAncestors: ["'self'"],

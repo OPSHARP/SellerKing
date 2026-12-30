@@ -40,3 +40,24 @@
     @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold;
   }
 }
+
+@media print {
+  body.sk-printing-labels #root {
+    display: none !important;
+  }
+  body.sk-printing-labels #sk-print-root {
+    display: block !important;
+  }
+  #sk-print-root .sk-print-sheet {
+    page-break-after: always;
+    break-after: page;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+  }
+  #sk-print-root .sk-print-sheet:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+}

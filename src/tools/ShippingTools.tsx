@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import JSZip from "jszip";
-import { Download, Video, Square, Camera, Search, CheckCircle2, AlertTriangle, ExternalLink, Save, RefreshCw, Eye, ZoomIn, ChevronLeft, ChevronRight, X, RotateCw, PauseCircle, RotateCcw, Upload, SlidersHorizontal, FileSpreadsheet } from "lucide-react";
+import { Download, Printer, Video, Square, Camera, Search, CheckCircle2, AlertTriangle, ExternalLink, Save, RefreshCw, Eye, ZoomIn, ChevronLeft, ChevronRight, RotateCw, PauseCircle, RotateCcw, Upload, SlidersHorizontal, FileSpreadsheet } from "lucide-react";
+import { LabelSampleBlueprintSvg, PrintPreviewModal } from "../components/LabelPreviewPanel";
 import { COURIER_PARTNERS } from "../data/shippingData";
 import { calcVolumetric, resolveShippingZone, round2 } from "../engines/calculators";
 import { listConnectedCameras, openBestCameraStream, pickSupportedVideoMime, type CameraDeviceInfo } from "../engines/camera";
@@ -124,20 +125,37 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
   } | null>(null);
   const [previewTab, setPreviewTab] = useState<"labels" | "invoices" | "summary">("labels");
   const [previewOffset, setPreviewOffset] = useState(0);
+  const [previewShowAll, setPreviewShowAll] = useState(false);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewTotalPages, setPreviewTotalPages] = useState(0);
   const [previewPages, setPreviewPages] = useState<Array<{ pageNumber: number; dataUrl: string }>>([]);
-  const [zoomedPage, setZoomedPage] = useState<{ pageNumber: number; dataUrl: string } | null>(null);
+  const [printModalOpen, setPrintModalOpen] = useState(false);
+  const [printFocusPage, setPrintFocusPage] = useState<number | undefined>(undefined);
   const didMountRef = useRef(false);
+
+  const previewLimit = previewShowAll ? 48 : 12;
 
   useEffect(() => {
     setMarket(defaultMarket);
   }, [defaultMarket]);
 
-  const loadPreviewBatch = async (pdfBytes: Uint8Array, offset: number) => {
+  useEffect(() => {
+    if (!result) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        setPrintFocusPage(undefined);
+        setPrintModalOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [result]);
+
+  const loadPreviewBatch = async (pdfBytes: Uint8Array, offset: number, limit: number) => {
     setPreviewBusy(true);
     try {
-      const want = [offset + 1, offset + 2, offset + 3, offset + 4];
+      const want = Array.from({ length: limit }, (_, i) => offset + i + 1);
       const rendered = await renderPdfPagesPreview(pdfBytes, want, 1.15);
       setPreviewTotalPages(rendered.totalPages);
       setPreviewPages(rendered.pages);
@@ -161,8 +179,8 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
         : previewTab === "summary" && result.summaryPdf
           ? result.summaryPdf
           : result.labelPdf;
-    void loadPreviewBatch(targetBytes, previewOffset);
-  }, [result, previewTab, previewOffset]);
+    void loadPreviewBatch(targetBytes, previewOffset, previewLimit);
+  }, [result, previewTab, previewOffset, previewLimit]);
 
   const runCrop = async (
     targetFiles = files,
@@ -549,9 +567,20 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
           </div>
 
           {!result ? (
-            <div className="mt-4 rounded-2xl border border-dashed border-line bg-soft/60 p-8 text-center text-sm text-muted">
-              Drop or select your Meesho, Flipkart, Amazon, Snapdeal, or AJIO label PDFs on the left — cropping, sorting, and SKU tables start automatically inside your browser.
-            </div>
+            <LabelSampleBlueprintSvg
+              market={market}
+              printSize={printSize}
+              skuOverlay={skuOverlay}
+              captionInside={captionInside}
+              captionFields={captionFields}
+              pageNumbering={pageNumbering}
+              pageNumberStart={pageNumberStart}
+              topMessage={topMessage}
+              topMessageBold={topMessageBold}
+              invoiceMode={invoiceMode}
+              reviewRequest={reviewRequest}
+              storeQrUrl={storeQrUrl}
+            />
           ) : (
             <div className="mt-4 space-y-5">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -635,24 +664,36 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
                         Picklist Sheet
                       </button>
                     )}
-                    {previewTotalPages > 4 && (
+                    {previewTotalPages > 12 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPreviewShowAll((s) => !s);
+                          setPreviewOffset(0);
+                        }}
+                        className="rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-bold text-brand hover:bg-soft"
+                      >
+                        {previewShowAll ? "Show 12" : `Show All (${previewTotalPages})`}
+                      </button>
+                    )}
+                    {previewTotalPages > previewLimit && (
                       <div className="flex items-center gap-1 text-[11px] font-bold">
                         <button
                           type="button"
                           disabled={previewOffset === 0 || previewBusy}
-                          onClick={() => setPreviewOffset((o) => Math.max(0, o - 4))}
+                          onClick={() => setPreviewOffset((o) => Math.max(0, o - previewLimit))}
                           className="rounded-lg border border-line bg-white p-1 disabled:opacity-40"
                           aria-label="Previous preview pages"
                         >
                           <ChevronLeft className="h-3.5 w-3.5" />
                         </button>
                         <span className="px-1 text-slate-600">
-                          {previewOffset + 1}–{Math.min(previewTotalPages, previewOffset + 4)} / {previewTotalPages}
+                          {previewOffset + 1}–{Math.min(previewTotalPages, previewOffset + previewLimit)} / {previewTotalPages}
                         </span>
                         <button
                           type="button"
-                          disabled={previewOffset + 4 >= previewTotalPages || previewBusy}
-                          onClick={() => setPreviewOffset((o) => o + 4)}
+                          disabled={previewOffset + previewLimit >= previewTotalPages || previewBusy}
+                          onClick={() => setPreviewOffset((o) => o + previewLimit)}
                           className="rounded-lg border border-line bg-white p-1 disabled:opacity-40"
                           aria-label="Next preview pages"
                         >
@@ -665,11 +706,11 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
 
                 {previewBusy ? (
                   <div className="py-8 text-center text-xs font-semibold text-muted">
-                    Rendering cropped label preview before download...
+                    Rendering cropped label preview before print / download...
                   </div>
                 ) : previewPages.length === 0 ? (
                   <div className="py-4 text-center text-xs text-muted">
-                    Summary ready below — click Download to save PDF.
+                    Summary ready below — click Preview &amp; Print or Download PDF.
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -682,7 +723,10 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
                         >
                           <button
                             type="button"
-                            onClick={() => setZoomedPage(pg)}
+                            onClick={() => {
+                              setPrintFocusPage(pg.pageNumber);
+                              setPrintModalOpen(true);
+                            }}
                             className="relative w-full focus:outline-none"
                           >
                             <img
@@ -747,38 +791,65 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
                 )}
               </div>
 
-              {zoomedPage && (
-                <div
-                  className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-xs"
-                  role="dialog"
-                  aria-modal="true"
-                  onClick={() => setZoomedPage(null)}
-                >
-                  <div
-                    className="relative max-h-[90vh] max-w-2xl overflow-auto rounded-2xl bg-white p-4 shadow-2xl"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="mb-2 flex items-center justify-between gap-4">
-                      <span className="text-sm font-black text-brand">Cropped Label Preview — Page {zoomedPage.pageNumber}</span>
-                      <button
-                        type="button"
-                        onClick={() => setZoomedPage(null)}
-                        aria-label="Close zoomed preview"
-                        className="rounded-lg p-1 text-slate-500 hover:bg-soft hover:text-brand"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                    <img
-                      src={zoomedPage.dataUrl}
-                      alt={`Zoomed cropped label page ${zoomedPage.pageNumber}`}
-                      className="max-h-[76vh] w-auto rounded-lg border border-line"
-                    />
-                  </div>
-                </div>
-              )}
+              <PrintPreviewModal
+                open={printModalOpen}
+                onClose={() => setPrintModalOpen(false)}
+                pdfBytes={
+                  previewTab === "invoices" && result.invoicePdf
+                    ? result.invoicePdf
+                    : previewTab === "summary" && result.summaryPdf
+                      ? result.summaryPdf
+                      : result.labelPdf
+                }
+                fileName={
+                  previewTab === "invoices" && result.invoicePdf
+                    ? `${market}-tax-invoices.pdf`
+                    : previewTab === "summary" && result.summaryPdf
+                      ? `${market}-picklist-summary.pdf`
+                      : `${market}-cropped-labels.pdf`
+                }
+                title={
+                  previewTab === "invoices"
+                    ? "Before-Print Invoice Preview"
+                    : previewTab === "summary"
+                      ? "Before-Print Picklist Summary Preview"
+                      : "Before-Print Shipping Label Preview"
+                }
+                pageDetails={previewTab === "labels" ? result.summary.pageDetails : []}
+                initialFocusPage={printFocusPage}
+                onRotatePage={
+                  previewTab === "labels"
+                    ? (pageId) => {
+                        const nextRot = { ...pageRotations, [pageId]: ((pageRotations[pageId] || 0) + 90) % 360 };
+                        setPageRotations(nextRot);
+                        void runCrop(files, excludedPageIds, nextRot, false);
+                      }
+                    : undefined
+                }
+                onHoldPage={
+                  previewTab === "labels"
+                    ? (pageId) => {
+                        const nextExcl = [...excludedPageIds, pageId];
+                        setExcludedPageIds(nextExcl);
+                        setPrintModalOpen(false);
+                        void runCrop(files, nextExcl, pageRotations, false);
+                      }
+                    : undefined
+                }
+              />
 
               <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  data-testid="open-print-preview"
+                  onClick={() => {
+                    setPrintFocusPage(undefined);
+                    setPrintModalOpen(true);
+                  }}
+                  className="btn btn-accent"
+                >
+                  <Printer className="h-4 w-4" /> Preview &amp; Print Labels (Ctrl+P)
+                </button>
                 <button
                   type="button"
                   onClick={() => downloadPdfBytes(result.labelPdf, `${market}-cropped-labels.pdf`)}
@@ -799,7 +870,7 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
                     );
                     downloadBlob(await zip.generateAsync({ type: "blob" }), `${market}-dispatch-pack.zip`);
                   }}
-                  className="btn btn-accent text-xs"
+                  className="btn btn-ghost text-xs"
                 >
                   <Download className="h-4 w-4" /> Complete Dispatch Pack (.zip)
                 </button>
