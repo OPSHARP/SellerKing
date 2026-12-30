@@ -1,252 +1,265 @@
 import React from "react";
+import {
+  ArrowLeftRight,
+  Award,
+  BadgeCheck,
+  BadgePercent,
+  Banknote,
+  Barcode,
+  BookOpenCheck,
+  Box,
+  Boxes,
+  Calculator,
+  CalendarDays,
+  Camera,
+  ChartColumn,
+  ChartPie,
+  CheckCheck,
+  Chrome,
+  ClipboardList,
+  CopyCheck,
+  Crop,
+  Factory,
+  FileCheck2,
+  FileJson,
+  FileOutput,
+  FilePenLine,
+  FileSpreadsheet,
+  FileText,
+  Flame,
+  FolderCheck,
+  Gauge,
+  GitCompareArrows,
+  Globe,
+  Hash,
+  Heart,
+  Image,
+  Images,
+  IndianRupee,
+  KeyRound,
+  Landmark,
+  Layers,
+  LayoutGrid,
+  ListChecks,
+  MailCheck,
+  MapPinCheck,
+  Maximize2,
+  Megaphone,
+  Merge,
+  MessageCircle,
+  MessageSquarePlus,
+  Minimize2,
+  Package,
+  PackageOpen,
+  PackageX,
+  Palette,
+  PartyPopper,
+  PenTool,
+  Percent,
+  PiggyBank,
+  PlaneTakeoff,
+  Printer,
+  QrCode,
+  Radar,
+  ReceiptIndianRupee,
+  RotateCcw,
+  Route,
+  Ruler,
+  Scale,
+  ScanBarcode,
+  Scissors,
+  ScrollText,
+  SearchCheck,
+  Sheet,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+  Ship,
+  Shirt,
+  ShoppingBag,
+  Sparkles,
+  SquareKanban,
+  Stamp,
+  Star,
+  Table2,
+  Tag,
+  Target,
+  TrendingUp,
+  TriangleAlert,
+  Truck,
+  Utensils,
+  Video,
+  Wallet,
+  WandSparkles,
+  Warehouse,
+  WashingMachine,
+  Weight,
+  Wine,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import type { ToolGroupId } from "../data/catalog";
 
-const GROUP_PALETTE: Record<ToolGroupId, { bg1: string; bg2: string; fg: string; accent: string }> = {
-  shipping: { bg1: "#e0f2fe", bg2: "#bae6fd", fg: "#0369a1", accent: "#0ea5e9" },
-  packaging: { bg1: "#fef3c7", bg2: "#fde68a", fg: "#b45309", accent: "#f59e0b" },
-  tags: { bg1: "#d1fae5", bg2: "#a7f3d0", fg: "#047857", accent: "#10b981" },
-  marketing: { bg1: "#ffe4e6", bg2: "#fecdd3", fg: "#be123c", accent: "#f43f5e" },
-  support: { bg1: "#e0e7ff", bg2: "#c7d2fe", fg: "#4338ca", accent: "#6366f1" },
-  start: { bg1: "#ede9fe", bg2: "#ddd6fe", fg: "#6d28d9", accent: "#8b5cf6" },
-  ads: { bg1: "#ffedd5", bg2: "#fed7aa", fg: "#c2410c", accent: "#f97316" },
-  billing: { bg1: "#ccfbf1", bg2: "#99f6e4", fg: "#0f766e", accent: "#14b8a6" },
-  compliance: { bg1: "#cffafe", bg2: "#a5f3fc", fg: "#0e7490", accent: "#06b6d4" },
-  listing: { bg1: "#fae8ff", bg2: "#f5d0fe", fg: "#a21caf", accent: "#d946ef" },
-  research: { bg1: "#e0e7ff", bg2: "#bae6fd", fg: "#3730a3", accent: "#4f46e5" },
+interface ToolVisualSpec {
+  icon: LucideIcon;
+  badge?: LucideIcon;
+  from: string;
+  to: string;
+  ink: string;
+  accent: string;
+}
+
+export const TOOL_ICON_SPECS: Record<string, ToolVisualSpec> = {
+  // 1. SHIPPING & LOGISTICS (13)
+  "label-cropper": { icon: Scissors, badge: Printer, from: "#dbeafe", to: "#93c5fd", ink: "#1e3a8a", accent: "#0284c7" },
+  "shipment-report": { icon: ClipboardList, badge: FileCheck2, from: "#e0f2fe", to: "#7dd3fc", ink: "#0c4a6e", accent: "#0369a1" },
+  "dispatch-scan-checker": { icon: ScanBarcode, badge: CheckCheck, from: "#cffafe", to: "#67e8f9", ink: "#164e63", accent: "#0891b2" },
+  "packing-video-recorder": { icon: Video, badge: Package, from: "#ffe4e6", to: "#fda4af", ink: "#881337", accent: "#e11d48" },
+  "return-unpacking-video-recorder": { icon: PackageOpen, badge: Video, from: "#ffedd5", to: "#fdba74", ink: "#7c2d12", accent: "#ea580c" },
+  "ecommerce-warehouse-location-optimisation": { icon: Warehouse, badge: MapPinCheck, from: "#e0e7ff", to: "#a5b4fc", ink: "#312e81", accent: "#4338ca" },
+  "courier-slip-maker": { icon: MailCheck, badge: Scissors, from: "#dcfce7", to: "#86efac", ink: "#14532d", accent: "#16a34a" },
+  "shipping-rate-calculator": { icon: Truck, badge: IndianRupee, from: "#fef3c7", to: "#fcd34d", ink: "#78350f", accent: "#d97706" },
+  "courier-aggregator-comparison": { icon: GitCompareArrows, badge: Truck, from: "#f0f9ff", to: "#bae6fd", ink: "#0369a1", accent: "#0284c7" },
+  "volumetric-weight-calculator": { icon: Box, badge: Scale, from: "#ede9fe", to: "#c4b5fd", ink: "#4c1d95", accent: "#7c3aed" },
+  "address-pincode-checker": { icon: MapPinCheck, badge: ShieldCheck, from: "#ccfbf1", to: "#5eead4", ink: "#134e4a", accent: "#0d9488" },
+  "cod-confirmation-tool": { icon: CheckCheck, badge: MessageCircle, from: "#d1fae5", to: "#6ee7b7", ink: "#064e3b", accent: "#059669" },
+  "export-cost-calculator": { icon: PlaneTakeoff, badge: Globe, from: "#e0e7ff", to: "#93c5fd", ink: "#1e3a8a", accent: "#2563eb" },
+
+  // 2. PACKAGING & CARTON SIZING (4)
+  "fragile-sticker-maker": { icon: Wine, badge: TriangleAlert, from: "#fee2e2", to: "#fca5a5", ink: "#7f1d1d", accent: "#dc2626" },
+  "polybag-size-calculator": { icon: ShoppingBag, badge: Ruler, from: "#fef3c7", to: "#fbbf24", ink: "#78350f", accent: "#d97706" },
+  "box-size-calculator": { icon: Boxes, badge: Maximize2, from: "#ffedd5", to: "#fb923c", ink: "#7c2d12", accent: "#ea580c" },
+  "ecommerce-packaging-material-finder": { icon: Layers, badge: Shield, from: "#ecfccb", to: "#bef264", ink: "#365314", accent: "#65a30d" },
+
+  // 3. PRODUCT LABELS, TAGS & BARCODES (6)
+  "mrp-tag-generator": { icon: Tag, badge: IndianRupee, from: "#d1fae5", to: "#6ee7b7", ink: "#064e3b", accent: "#059669" },
+  "sku-barcode-labels": { icon: Barcode, badge: Tag, from: "#f1f5f9", to: "#cbd5e1", ink: "#0f172a", accent: "#334155" },
+  "serial-number-sticker-maker": { icon: Shield, badge: QrCode, from: "#e0e7ff", to: "#a5b4fc", ink: "#312e81", accent: "#4f46e5" },
+  "food-label-maker": { icon: Utensils, badge: BadgeCheck, from: "#dcfce7", to: "#86efac", ink: "#14532d", accent: "#15803d" },
+  "sku-id-generator": { icon: Hash, badge: Sparkles, from: "#fef9c3", to: "#fde047", ink: "#713f12", accent: "#ca8a04" },
+  "wash-care-label-maker": { icon: WashingMachine, badge: Shirt, from: "#cffafe", to: "#67e8f9", ink: "#164e63", accent: "#0891b2" },
+
+  // 4. MARKETING & RETENTION (3)
+  "thank-you-card-maker": { icon: Heart, badge: Star, from: "#ffe4e6", to: "#fda4af", ink: "#881337", accent: "#e11d48" },
+  "festival-poster-maker": { icon: PartyPopper, badge: Sparkles, from: "#fef3c7", to: "#fb923c", ink: "#9a3412", accent: "#ea580c" },
+  "whatsapp-link-generator": { icon: MessageCircle, badge: QrCode, from: "#dcfce7", to: "#4ade80", ink: "#14532d", accent: "#16a34a" },
+
+  // 5. CUSTOMER SUPPORT & PROTECTION (2)
+  "ticket-writer": { icon: MessageSquarePlus, badge: WandSparkles, from: "#e0e7ff", to: "#818cf8", ink: "#312e81", accent: "#4f46e5" },
+  "fake-email-checker": { icon: ShieldAlert, badge: MailCheck, from: "#fee2e2", to: "#f87171", ink: "#7f1d1d", accent: "#dc2626" },
+
+  // 6. START A BUSINESS & VAULT (3)
+  "ecommerce-setup-equipment": { icon: Printer, badge: Zap, from: "#ede9fe", to: "#a78bfa", ink: "#4c1d95", accent: "#7c3aed" },
+  "important-websites-for-business-owners": { icon: Globe, badge: ShieldCheck, from: "#dbeafe", to: "#60a5fa", ink: "#1e3a8a", accent: "#2563eb" },
+  "business-registration-documents": { icon: FolderCheck, badge: FileCheck2, from: "#d1fae5", to: "#34d399", ink: "#064e3b", accent: "#059669" },
+
+  // 7. PROFIT, FINANCE & COSTING (10)
+  "payment-reconciliation": { icon: Wallet, badge: CheckCheck, from: "#ffedd5", to: "#fdba74", ink: "#7c2d12", accent: "#ea580c" },
+  "ecommerce-price-profit-calculator-india": { icon: IndianRupee, badge: TrendingUp, from: "#fef3c7", to: "#f59e0b", ink: "#78350f", accent: "#d97706" },
+  "return-loss-calculator": { icon: RotateCcw, badge: IndianRupee, from: "#fee2e2", to: "#fca5a5", ink: "#7f1d1d", accent: "#dc2626" },
+  "ads-report-analyzer": { icon: Megaphone, badge: ChartColumn, from: "#ede9fe", to: "#c4b5fd", ink: "#4c1d95", accent: "#7c3aed" },
+  "return-report-analyzer": { icon: PackageX, badge: ClipboardList, from: "#ffe4e6", to: "#fda4af", ink: "#881337", accent: "#e11d48" },
+  "weight-dispute-checker": { icon: Scale, badge: TriangleAlert, from: "#fef9c3", to: "#facc15", ink: "#713f12", accent: "#ca8a04" },
+  "roas-calculator": { icon: Target, badge: Percent, from: "#dcfce7", to: "#86efac", ink: "#14532d", accent: "#16a34a" },
+  "garment-costing-calculator": { icon: Shirt, badge: Ruler, from: "#fae8ff", to: "#e879f9", ink: "#701a75", accent: "#c026d3" },
+  "fabric-calculator": { icon: ScrollText, badge: Scissors, from: "#e0f2fe", to: "#38bdf8", ink: "#0c4a6e", accent: "#0284c7" },
+  "china-import-duty-calculator": { icon: Ship, badge: Globe, from: "#dbeafe", to: "#93c5fd", ink: "#1e3a8a", accent: "#1d4ed8" },
+
+  // 8. BILLING, GST & BANKING (20)
+  "gst-invoice-generator": { icon: ReceiptIndianRupee, badge: Printer, from: "#ccfbf1", to: "#5eead4", ink: "#134e4a", accent: "#0d9488" },
+  "hsn-code-finder": { icon: BookOpenCheck, badge: SearchCheck, from: "#e0f2fe", to: "#7dd3fc", ink: "#0c4a6e", accent: "#0284c7" },
+  "gst-calculator": { icon: Percent, badge: Calculator, from: "#d1fae5", to: "#6ee7b7", ink: "#064e3b", accent: "#059669" },
+  "upi-qr-code-generator": { icon: QrCode, badge: IndianRupee, from: "#ede9fe", to: "#c4b5fd", ink: "#4c1d95", accent: "#7c3aed" },
+  "google-review-qr-code-generator": { icon: Star, badge: QrCode, from: "#fef3c7", to: "#fcd34d", ink: "#78350f", accent: "#d97706" },
+  "pdf-editor": { icon: PenTool, badge: FilePenLine, from: "#fee2e2", to: "#fca5a5", ink: "#7f1d1d", accent: "#dc2626" },
+  "image-to-pdf": { icon: Camera, badge: FileOutput, from: "#e0e7ff", to: "#a5b4fc", ink: "#312e81", accent: "#4338ca" },
+  "pdf-to-excel-converter": { icon: FileSpreadsheet, badge: ArrowLeftRight, from: "#dcfce7", to: "#4ade80", ink: "#14532d", accent: "#16a34a" },
+  "tds-tcs-calculator": { icon: Calculator, badge: BadgePercent, from: "#ffedd5", to: "#fdba74", ink: "#7c2d12", accent: "#ea580c" },
+  "letterpad-maker": { icon: FileText, badge: Sparkles, from: "#f1f5f9", to: "#94a3b8", ink: "#0f172a", accent: "#475569" },
+  "business-stamp-maker": { icon: Stamp, badge: Award, from: "#dbeafe", to: "#60a5fa", ink: "#1e3a8a", accent: "#1d4ed8" },
+  "ifsc-code-finder": { icon: Landmark, badge: SearchCheck, from: "#cffafe", to: "#22d3ee", ink: "#164e63", accent: "#0891b2" },
+  "current-account-minimum-balance-calculator": { icon: PiggyBank, badge: IndianRupee, from: "#ecfccb", to: "#a3e635", ink: "#365314", accent: "#65a30d" },
+  "business-loan-emi-calculator": { icon: Banknote, badge: CalendarDays, from: "#fef9c3", to: "#fde047", ink: "#713f12", accent: "#ca8a04" },
+  "bank-statement-analyser": { icon: TrendingUp, badge: Landmark, from: "#d1fae5", to: "#34d399", ink: "#064e3b", accent: "#059669" },
+  "excel-viewer-editor": { icon: Table2, badge: PenTool, from: "#dcfce7", to: "#86efac", ink: "#14532d", accent: "#15803d" },
+  "bank-statement-merger": { icon: Merge, badge: FileSpreadsheet, from: "#e0e7ff", to: "#93c5fd", ink: "#1e3a8a", accent: "#2563eb" },
+  "duplicate-payment-detector": { icon: CopyCheck, badge: TriangleAlert, from: "#ffe4e6", to: "#fb7185", ink: "#881337", accent: "#e11d48" },
+  "job-work-challan-maker": { icon: FileOutput, badge: Factory, from: "#ffedd5", to: "#fb923c", ink: "#7c2d12", accent: "#ea580c" },
+  "gstr1-vs-gstr3b-mismatch-checker": { icon: ArrowLeftRight, badge: TriangleAlert, from: "#fee2e2", to: "#f87171", ink: "#7f1d1d", accent: "#dc2626" },
+
+  // 9. COMPLIANCE & TAX REGISTRATION (7)
+  "gst-verification": { icon: BadgeCheck, badge: ShieldCheck, from: "#cffafe", to: "#67e8f9", ink: "#164e63", accent: "#0891b2" },
+  "e-way-bill-checker": { icon: Route, badge: Truck, from: "#dbeafe", to: "#93c5fd", ink: "#1e3a8a", accent: "#2563eb" },
+  "e-way-bill-json-generator": { icon: FileJson, badge: Route, from: "#e0e7ff", to: "#818cf8", ink: "#312e81", accent: "#4f46e5" },
+  "brand-authorization-letter-maker": { icon: FilePenLine, badge: Stamp, from: "#fae8ff", to: "#f0abfc", ink: "#701a75", accent: "#a21caf" },
+  "trademark-class-finder": { icon: Award, badge: SearchCheck, from: "#ede9fe", to: "#a78bfa", ink: "#4c1d95", accent: "#7c3aed" },
+  "documents-to-sell-online": { icon: ListChecks, badge: FolderCheck, from: "#ccfbf1", to: "#2dd4bf", ink: "#134e4a", accent: "#0d9488" },
+  "gstr1-report-maker": { icon: FileCheck2, badge: FileJson, from: "#d1fae5", to: "#34d399", ink: "#064e3b", accent: "#059669" },
+
+  // 10. LISTING, CATALOG & AI STUDIO (9)
+  "amazon-meesho-flipkart-listing-ai-autofill": { icon: Chrome, badge: Zap, from: "#ffedd5", to: "#fb923c", ink: "#7c2d12", accent: "#ea580c" },
+  "meesho-bulk-listing-file-maker": { icon: Sheet, badge: SquareKanban, from: "#fae8ff", to: "#e879f9", ink: "#701a75", accent: "#c026d3" },
+  "listing-analyzer": { icon: SearchCheck, badge: WandSparkles, from: "#e0e7ff", to: "#a5b4fc", ink: "#312e81", accent: "#4f46e5" },
+  "meesho-shipping-charge-reducer": { icon: Minimize2, badge: Images, from: "#ffe4e6", to: "#fda4af", ink: "#881337", accent: "#e11d48" },
+  "meesho-quality-score-calculator": { icon: Gauge, badge: Star, from: "#dcfce7", to: "#4ade80", ink: "#14532d", accent: "#16a34a" },
+  "size-chart-maker": { icon: Ruler, badge: Shirt, from: "#e0f2fe", to: "#38bdf8", ink: "#0c4a6e", accent: "#0284c7" },
+  "product-infographic-maker": { icon: LayoutGrid, badge: Sparkles, from: "#fef3c7", to: "#fbbf24", ink: "#78350f", accent: "#d97706" },
+  "ecommerce-product-photo-resizer": { icon: Crop, badge: Image, from: "#f3e8ff", to: "#c084fc", ink: "#581c87", accent: "#9333ea" },
+  "ecommerce-product-weight-size-recorder": { icon: Weight, badge: Ruler, from: "#ccfbf1", to: "#5eead4", ink: "#134e4a", accent: "#0d9488" },
+
+  // 11. PRODUCT RESEARCH & BRAND LAUNCH OS (8)
+  "sales-decoder": { icon: Radar, badge: Sparkles, from: "#312e81", to: "#4f46e5", ink: "#ffffff", accent: "#f0663b" },
+  "bsr-sales-revenue-estimator": { icon: ChartColumn, badge: TrendingUp, from: "#1e3a8a", to: "#2563eb", ink: "#ffffff", accent: "#d97706" },
+  "keyword-research-reverse-asin": { icon: KeyRound, badge: SearchCheck, from: "#fef3c7", to: "#fcd34d", ink: "#78350f", accent: "#b45309" },
+  "category-brand-insights": { icon: ChartPie, badge: Award, from: "#701a75", to: "#c026d3", ink: "#ffffff", accent: "#701a75" },
+  "supplier-finder-outreach": { icon: Factory, badge: MessageCircle, from: "#064e3b", to: "#059669", ink: "#ffffff", accent: "#064e3b" },
+  "brand-machine-kit": { icon: Palette, badge: Sparkles, from: "#881337", to: "#e11d48", ink: "#ffffff", accent: "#be123c" },
+  "launch-plan-90-day": { icon: CalendarDays, badge: CheckCheck, from: "#134e4a", to: "#0d9488", ink: "#ffffff", accent: "#0f766e" },
+  "country-trending-product-finder": { icon: Flame, badge: Globe, from: "#ffedd5", to: "#fb923c", ink: "#7c2d12", accent: "#dc2626" },
 };
 
-function renderGlyph(slug: string, fg: string, accent: string) {
-  switch (slug) {
-    case "label-cropper":
-    case "courier-slip-maker":
-      return (
-        <>
-          <rect x="16" y="13" width="32" height="38" rx="4" fill="#fff" stroke={fg} strokeWidth="2.5" />
-          <path d="M22 22h20M22 28h14" stroke={fg} strokeWidth="2.5" strokeLinecap="round" />
-          <path d="M20 38h24" stroke={accent} strokeWidth="3" strokeDasharray="4 3" strokeLinecap="round" />
-          <circle cx="45" cy="43" r="6" fill={accent} />
-          <path d="M42 43l2 2 4-4" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        </>
-      );
-    case "shipment-report":
-    case "gstr1-report-maker":
-    case "payment-reconciliation":
-    case "bank-statement-analyser":
-    case "bank-statement-merger":
-      return (
-        <>
-          <rect x="15" y="12" width="34" height="40" rx="5" fill="#fff" stroke={fg} strokeWidth="2.5" />
-          <rect x="21" y="19" width="22" height="6" rx="2" fill={accent} />
-          <path d="M21 31h22M21 37h16M21 43h12" stroke={fg} strokeWidth="2.5" strokeLinecap="round" />
-          <circle cx="45" cy="44" r="6.5" fill={fg} />
-          <path d="M42 44l2 2 4-4" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
-        </>
-      );
-    case "dispatch-scan-checker":
-    case "sku-barcode-labels":
-    case "serial-number-sticker-maker":
-      return (
-        <>
-          <rect x="13" y="17" width="38" height="30" rx="5" fill="#fff" stroke={fg} strokeWidth="2.5" />
-          <path d="M20 24v16M25 24v16M29 24v12M34 24v16M39 24v12M44 24v16" stroke={fg} strokeWidth="2.5" strokeLinecap="round" />
-          <path d="M16 32h32" stroke={accent} strokeWidth="2.5" strokeLinecap="round" />
-        </>
-      );
-    case "packing-video-recorder":
-    case "return-unpacking-video-recorder":
-      return (
-        <>
-          <rect x="12" y="19" width="28" height="26" rx="5" fill="#fff" stroke={fg} strokeWidth="2.5" />
-          <path d="M40 27l12-6v22l-12-6z" fill={accent} stroke={fg} strokeWidth="2" strokeLinejoin="round" />
-          <circle cx="22" cy="28" r="4" fill={accent} />
-        </>
-      );
-    case "ecommerce-warehouse-location-optimisation":
-    case "address-pincode-checker":
-      return (
-        <>
-          <path d="M32 13c-8.8 0-16 6.8-16 15.2 0 11 16 23.8 16 23.8s16-12.8 16-23.8C48 19.8 40.8 13 32 13z" fill="#fff" stroke={fg} strokeWidth="2.5" />
-          <circle cx="32" cy="28" r="6" fill={accent} />
-        </>
-      );
-    case "shipping-rate-calculator":
-    case "volumetric-weight-calculator":
-    case "export-cost-calculator":
-    case "china-import-duty-calculator":
-    case "gst-calculator":
-    case "roas-calculator":
-    case "return-loss-calculator":
-    case "ecommerce-price-profit-calculator-india":
-    case "business-loan-emi-calculator":
-    case "current-account-minimum-balance-calculator":
-    case "tds-tcs-calculator":
-    case "meesho-quality-score-calculator":
-      return (
-        <>
-          <rect x="16" y="11" width="32" height="42" rx="5" fill="#fff" stroke={fg} strokeWidth="2.5" />
-          <rect x="21" y="16" width="22" height="10" rx="2" fill={accent} />
-          <circle cx="24" cy="33" r="2.3" fill={fg} />
-          <circle cx="32" cy="33" r="2.3" fill={fg} />
-          <circle cx="40" cy="33" r="2.3" fill={fg} />
-          <circle cx="24" cy="41" r="2.3" fill={fg} />
-          <circle cx="32" cy="41" r="2.3" fill={fg} />
-          <rect x="37.5" y="38.5" width="5" height="9" rx="2" fill={accent} />
-        </>
-      );
-    case "fragile-sticker-maker":
-    case "polybag-size-calculator":
-    case "box-size-calculator":
-    case "ecommerce-packaging-material-finder":
-      return (
-        <>
-          <path d="M16 23l16-9 16 9v18l-16 9-16-9V23z" fill="#fff" stroke={fg} strokeWidth="2.5" strokeLinejoin="round" />
-          <path d="M16 23l16 9 16-9M32 32v18" stroke={fg} strokeWidth="2.5" strokeLinejoin="round" />
-          <path d="M24 18.5l16 9" stroke={accent} strokeWidth="3" strokeLinecap="round" />
-        </>
-      );
-    case "mrp-tag-generator":
-    case "food-label-maker":
-    case "wash-care-label-maker":
-      return (
-        <>
-          <path d="M16 20l14-6h18v18L34 46 16 28V20z" fill="#fff" stroke={fg} strokeWidth="2.5" strokeLinejoin="round" />
-          <circle cx="39" cy="22" r="3" fill={accent} />
-          <path d="M23 30l9 9M27 25l9 9" stroke={fg} strokeWidth="2.3" strokeLinecap="round" />
-        </>
-      );
-    case "upi-qr-code-generator":
-    case "google-review-qr-code-generator":
-      return (
-        <>
-          <rect x="14" y="14" width="36" height="36" rx="5" fill="#fff" stroke={fg} strokeWidth="2.5" />
-          <rect x="19" y="19" width="9" height="9" rx="1.5" stroke={fg} strokeWidth="2.5" />
-          <rect x="36" y="19" width="9" height="9" rx="1.5" stroke={fg} strokeWidth="2.5" />
-          <rect x="19" y="36" width="9" height="9" rx="1.5" stroke={fg} strokeWidth="2.5" />
-          <rect x="36" y="36" width="9" height="9" rx="2" fill={accent} />
-        </>
-      );
-    case "gst-invoice-generator":
-    case "job-work-challan-maker":
-    case "letterpad-maker":
-    case "brand-authorization-letter-maker":
-      return (
-        <>
-          <path d="M16 12h24l8 8v32H16V12z" fill="#fff" stroke={fg} strokeWidth="2.5" strokeLinejoin="round" />
-          <path d="M40 12v8h8" stroke={fg} strokeWidth="2.5" strokeLinejoin="round" />
-          <rect x="21" y="24" width="22" height="5" rx="1.5" fill={accent} />
-          <path d="M21 34h22M21 40h16M21 46h10" stroke={fg} strokeWidth="2.3" strokeLinecap="round" />
-        </>
-      );
-    case "thank-you-card-maker":
-    case "festival-poster-maker":
-      return (
-        <>
-          <rect x="14" y="16" width="36" height="32" rx="5" fill="#fff" stroke={fg} strokeWidth="2.5" />
-          <path d="M32 39s-9-5.6-9-11.4c0-3 2.3-5.1 5-5.1 1.8 0 3.3 1 4 2.4.7-1.4 2.2-2.4 4-2.4 2.7 0 5 2.1 5 5.1C41 33.4 32 39 32 39z" fill={accent} />
-        </>
-      );
-    case "whatsapp-link-generator":
-    case "cod-confirmation-tool":
-      return (
-        <>
-          <path d="M32 13c-10.5 0-19 7.8-19 17.5 0 3.8 1.3 7.3 3.5 10.2L14 50l9.8-2.6c2.5 1 5.3 1.6 8.2 1.6 10.5 0 19-7.8 19-17.5S42.5 13 32 13z" fill="#fff" stroke={fg} strokeWidth="2.5" strokeLinejoin="round" />
-          <path d="M26 26c1.5 4.2 5.2 7.8 9.4 9.2l2.8-2.5 3.8 2.2c-1 2.7-3.4 4.1-6 4.1-7.4 0-14-6.6-14-14 0-2.6 1.4-5 4-6l2 3.8-2 3.2z" fill={accent} />
-        </>
-      );
-    case "listing-analyzer":
-    case "hsn-code-finder":
-    case "trademark-class-finder":
-    case "documents-to-sell-online":
-    case "gst-verification":
-    case "ifsc-code-finder":
-    case "fake-email-checker":
-      return (
-        <>
-          <circle cx="29" cy="29" r="13" fill="#fff" stroke={fg} strokeWidth="2.8" />
-          <path d="M39 39l11 11" stroke={fg} strokeWidth="4" strokeLinecap="round" />
-          <path d="M24 29l3.5 3.5 6.5-7" stroke={accent} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-        </>
-      );
-    case "product-infographic-maker":
-    case "ecommerce-product-photo-resizer":
-    case "size-chart-maker":
-    case "meesho-shipping-charge-reducer":
-      return (
-        <>
-          <rect x="13" y="15" width="38" height="34" rx="5" fill="#fff" stroke={fg} strokeWidth="2.5" />
-          <circle cx="24" cy="25" r="4" fill={accent} />
-          <path d="M16 44l10-10 7 6 6-7 9 11H16z" fill={fg} opacity="0.85" />
-        </>
-      );
-    case "sales-decoder":
-    case "bsr-sales-revenue-estimator":
-    case "category-brand-insights":
-      return (
-        <>
-          <rect x="14" y="14" width="36" height="36" rx="6" fill="#fff" stroke={fg} strokeWidth="2.5" />
-          <path d="M21 40v-8M29 40V26M37 40v-11M44 40V22" stroke={accent} strokeWidth="3.5" strokeLinecap="round" />
-          <circle cx="44" cy="20" r="3" fill={fg} />
-        </>
-      );
-    case "keyword-research-reverse-asin":
-    case "supplier-finder-outreach":
-      return (
-        <>
-          <circle cx="28" cy="28" r="12" fill="#fff" stroke={fg} strokeWidth="2.6" />
-          <path d="M37 37l12 12" stroke={accent} strokeWidth="4" strokeLinecap="round" />
-          <path d="M22 28h12M28 22v12" stroke={fg} strokeWidth="2.4" strokeLinecap="round" />
-        </>
-      );
-    case "brand-machine-kit":
-    case "launch-plan-90-day":
-      return (
-        <>
-          <rect x="14" y="14" width="36" height="36" rx="8" fill="#fff" stroke={fg} strokeWidth="2.5" />
-          <path d="M32 20l3.5 7.5 8 1-6 5.6 1.5 8-7-3.8-7 3.8 1.5-8-6-5.6 8-1z" fill={accent} />
-        </>
-      );
-    case "country-trending-product-finder":
-      return (
-        <>
-          <circle cx="32" cy="32" r="18" fill="#fff" stroke={fg} strokeWidth="2.5" />
-          <ellipse cx="32" cy="32" rx="9" ry="18" stroke={fg} strokeWidth="2" />
-          <path d="M15 32h34M22 44l8-8 6 5 10-12" stroke={accent} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-        </>
-      );
-    default:
-      return (
-        <>
-          <rect x="15" y="14" width="34" height="36" rx="6" fill="#fff" stroke={fg} strokeWidth="2.5" />
-          <rect x="21" y="21" width="22" height="7" rx="2" fill={accent} />
-          <path d="M21 34h16M21 41h22" stroke={fg} strokeWidth="2.5" strokeLinecap="round" />
-        </>
-      );
-  }
-}
+const GROUP_FALLBACK: Record<ToolGroupId, ToolVisualSpec> = {
+  shipping: { icon: Truck, from: "#e0f2fe", to: "#bae6fd", ink: "#0369a1", accent: "#0ea5e9" },
+  packaging: { icon: Box, from: "#fef3c7", to: "#fde68a", ink: "#b45309", accent: "#f59e0b" },
+  tags: { icon: Tag, from: "#d1fae5", to: "#a7f3d0", ink: "#047857", accent: "#10b981" },
+  marketing: { icon: Sparkles, from: "#ffe4e6", to: "#fecdd3", ink: "#be123c", accent: "#f43f5e" },
+  support: { icon: ShieldCheck, from: "#e0e7ff", to: "#c7d2fe", ink: "#4338ca", accent: "#6366f1" },
+  start: { icon: Zap, from: "#ede9fe", to: "#ddd6fe", ink: "#6d28d9", accent: "#8b5cf6" },
+  ads: { icon: IndianRupee, from: "#ffedd5", to: "#fed7aa", ink: "#c2410c", accent: "#f97316" },
+  billing: { icon: ReceiptIndianRupee, from: "#ccfbf1", to: "#99f6e4", ink: "#0f766e", accent: "#14b8a6" },
+  compliance: { icon: BadgeCheck, from: "#cffafe", to: "#a5f3fc", ink: "#0e7490", accent: "#06b6d4" },
+  listing: { icon: Images, from: "#fae8ff", to: "#f5d0fe", ink: "#a21caf", accent: "#d946ef" },
+  research: { icon: Radar, from: "#e0e7ff", to: "#bae6fd", ink: "#3730a3", accent: "#4f46e5" },
+};
 
 export const ToolIcon: React.FC<{ slug: string; group: ToolGroupId; sizeClass?: string }> = ({
   slug,
   group,
   sizeClass = "h-12 w-12",
 }) => {
-  const pal = GROUP_PALETTE[group] || GROUP_PALETTE.shipping;
-  const gradId = `sk-${slug}`;
+  const spec = TOOL_ICON_SPECS[slug] || GROUP_FALLBACK[group] || GROUP_FALLBACK.shipping;
+  const MainIcon = spec.icon;
+  const BadgeIcon = spec.badge;
+  const isCompact = sizeClass.includes("h-10");
 
   return (
-    <svg
-      viewBox="0 0 64 64"
-      className={`${sizeClass} shrink-0 rounded-2xl shadow-xs`}
-      fill="none"
+    <div
+      className={`${sizeClass} relative grid shrink-0 place-items-center rounded-2xl shadow-xs ring-1 ring-black/5`}
+      style={{
+        background: `linear-gradient(135deg, ${spec.from} 0%, ${spec.to} 100%)`,
+        color: spec.ink,
+      }}
       aria-hidden="true"
     >
-      <defs>
-        <linearGradient id={gradId} x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor={pal.bg1} />
-          <stop offset="100%" stopColor={pal.bg2} />
-        </linearGradient>
-      </defs>
-      <rect width="64" height="64" rx="16" fill={`url(#${gradId})`} />
-      {renderGlyph(slug, pal.fg, pal.accent)}
-    </svg>
+      <MainIcon className={isCompact ? "h-5 w-5" : "h-6 w-6"} strokeWidth={2.2} />
+      {BadgeIcon && (
+        <span
+          className={`absolute -bottom-1 -right-1 grid place-items-center rounded-lg bg-white shadow-xs ring-1 ring-slate-200 ${isCompact ? "h-4 w-4" : "h-5 w-5"}`}
+          style={{ color: spec.accent }}
+        >
+          <BadgeIcon className={isCompact ? "h-2.5 w-2.5" : "h-3 w-3"} strokeWidth={2.4} />
+        </span>
+      )}
+    </div>
   );
 };

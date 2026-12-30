@@ -23,6 +23,7 @@ app.use(
         styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
         fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
         imgSrc: ["'self'", "data:", "blob:", "https:"],
+        mediaSrc: ["'self'", "blob:", "mediastream:"],
         connectSrc: ["'self'", "https://ifsc.razorpay.com", "https://fonts.googleapis.com", "https://trends.google.com"],
         frameSrc: ["'self'", "https://trends.google.com"],
         workerSrc: ["'self'", "blob:"],

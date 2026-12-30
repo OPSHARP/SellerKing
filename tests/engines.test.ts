@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CATEGORIES, TOOL_ALIASES, TOOLS, findTool } from "../src/data/catalog";
+import { TOOL_ICON_SPECS } from "../src/components/ToolIcon";
+import { formatCameraError, isCameraContextSupported, pickSupportedVideoMime } from "../src/engines/camera";
 import {
   calcBoxSize,
   calcChinaImport,
@@ -65,6 +67,7 @@ describe("SellerKing Catalog Integrity", () => {
 
     for (const tool of TOOLS) {
       expect(findTool(tool.slug)?.tool.slug).toBe(tool.slug);
+      expect(TOOL_ICON_SPECS[tool.slug]).toBeDefined();
     }
 
     for (const alias of Object.keys(TOOL_ALIASES)) {
@@ -434,5 +437,13 @@ describe("Pro-Seller Audit Bug Regressions", () => {
 
     expect(checkFakeEmail("alerts@arnazon-support.com").status).toBe("fake");
     expect(checkFakeEmail("seller@f1ipkart-pay.in").status).toBe("fake");
+  });
+
+  it("formats camera errors, checks context support, and picks video mime safely", () => {
+    expect(formatCameraError(Object.assign(new Error("denied"), { name: "NotAllowedError" })).code).toBe("denied");
+    expect(formatCameraError(Object.assign(new Error("missing"), { name: "NotFoundError" })).code).toBe("not_found");
+    expect(formatCameraError(Object.assign(new Error("in use"), { name: "NotReadableError" })).code).toBe("busy");
+    expect(isCameraContextSupported().ok).toBe(false); // Node environment lacks window
+    expect(["webm", "mp4"]).toContain(pickSupportedVideoMime().ext);
   });
 });

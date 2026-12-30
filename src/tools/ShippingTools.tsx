@@ -1,14 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import JSZip from "jszip";
-import { Download, Video, Square, Camera, Search, CheckCircle2, AlertTriangle, ExternalLink, Save } from "lucide-react";
+import { Download, Video, Square, Camera, Search, CheckCircle2, AlertTriangle, ExternalLink, Save, RefreshCw } from "lucide-react";
 import { COURIER_PARTNERS } from "../data/shippingData";
 import { calcVolumetric, resolveShippingZone, round2 } from "../engines/calculators";
+import { listConnectedCameras, openBestCameraStream, pickSupportedVideoMime, type CameraDeviceInfo } from "../engines/camera";
 import { parseCodOrders } from "../engines/compliance";
 import {
   downloadBlob,
   downloadTextFile,
   downloadWordHtml,
+  escapeHtml,
   exportSheetsToXlsx,
   parseCsvText,
   readSpreadsheetFile,
@@ -585,25 +587,32 @@ export const DispatchScanCheckerTool: React.FC = () => {
     return () => clearInterval(timer);
   }, [camActive, manifestAwbs]);
 
+  useEffect(() => {
+    return () => {
+      camStreamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!camActive || !camStreamRef.current || !videoRef.current) return;
+    videoRef.current.srcObject = camStreamRef.current;
+    videoRef.current.play().catch(() => {});
+  }, [camActive]);
+
   const toggleCamera = async () => {
     if (camActive) {
       camStreamRef.current?.getTracks().forEach((t) => t.stop());
+      camStreamRef.current = null;
       setCamActive(false);
       return;
     }
-    try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-      camStreamRef.current = s;
+    const opened = await openBestCameraStream("", true);
+    if (opened.ok && opened.stream) {
+      camStreamRef.current = opened.stream;
       setCamActive(true);
-      setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = s;
-          videoRef.current.play().catch(() => {});
-        }
-      }, 100);
       setScanErr("");
-    } catch {
-      setScanErr("Camera unavailable or permission blocked — use USB scanner or Simulate Scan buttons.");
+    } else {
+      setScanErr(opened.error || "Camera unavailable or permission blocked — use USB scanner or Simulate Scan buttons.");
     }
   };
 
@@ -822,99 +831,273 @@ const WatermarkVideoRecorder: React.FC<{
   const [awb, setAwb] = useState(mode === "packing" ? "ORD-88201 / VLM908172635" : "RET-AWB-774122");
   const [note, setNote] = useState(mode === "packing" ? "SKU: KURTI-BLU-M (Qty 1) Intact" : "Reason: Wrong / Damaged Item Received");
   const [bitrateKbps, setBitrateKbps] = useState(700);
+  const [cameras, setCameras] = useState<CameraDeviceInfo[]>([]);
+  const [selectedCamId, setSelectedCamId] = useState("");
+  const [camLive, setCamLive] = useState(false);
   const [recording, setRecording] = useState(false);
-  const [clips, setClips] = useState<Array<{ awb: string; url: string; note: string; time: string }>>([]);
-  const [status, setStatus] = useState("Click Start Camera & Record (uses live webcam or demo canvas if offline).");
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [clips, setClips] = useState<Array<{ awb: string; url: string; ext: string; note: string; time: string; sizeKb: number }>>([]);
+  const [status, setStatus] = useState("Click Detect / Preview Camera below, or hit Start Record (auto-detects USB/laptop webcam).");
+  const [camWarn, setCamWarn] = useState("");
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number>(0);
+  const tickTimerRef = useRef<number>(0);
+  const secTimerRef = useRef<number>(0);
+  const pendingOpenRef = useRef<Promise<boolean> | null>(null);
+  const clipsRef = useRef(clips);
+  clipsRef.current = clips;
+
+  const metaRef = useRef({ awb, note, mode });
+  metaRef.current = { awb, note, mode };
+
+  const stopPreviewLoop = () => {
+    cancelAnimationFrame(rafRef.current);
+    clearInterval(tickTimerRef.current);
+    clearInterval(secTimerRef.current);
+  };
+
+  const renderHudFrame = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const v = previewVideoRef.current;
+    const cur = metaRef.current;
+
+    if (v && v.srcObject && v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {
+      // Aspect-preserving cover draw so USB cameras of any ratio never stretch
+      const vw = v.videoWidth;
+      const vh = v.videoHeight;
+      const scale = Math.max(canvas.width / vw, canvas.height / vh);
+      const dw = vw * scale;
+      const dh = vh * scale;
+      ctx.drawImage(v, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+    } else {
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 24px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(cur.mode === "packing" ? "PACKING STATION PROOF CAM" : "RETURN UNBOXING PROOF CAM", canvas.width / 2, canvas.height / 2 - 14);
+      ctx.font = "15px monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText(cur.note, canvas.width / 2, canvas.height / 2 + 22);
+    }
+
+    // Burn-in forensic HUD strip (reads live metaRef so scanning mid-clip updates timestamped overlay)
+    ctx.fillStyle = "rgba(15,23,42,0.84)";
+    ctx.fillRect(0, canvas.height - 62, canvas.width, 62);
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "left";
+    ctx.font = "bold 17px monospace";
+    ctx.fillText(`${cur.mode === "packing" ? "ORDER/AWB" : "RETURN AWB"}: ${cur.awb}`, 18, canvas.height - 34);
+    ctx.font = "13px monospace";
+    ctx.fillStyle = "#fbbf24";
+    ctx.fillText(`IST: ${new Date().toLocaleString("en-IN")} | ${cur.note}`, 18, canvas.height - 12);
+  };
+
+  const refreshCameraList = async () => {
+    const devs = await listConnectedCameras();
+    setCameras(devs);
+    if (!selectedCamId && devs[0]?.deviceId) setSelectedCamId(devs[0].deviceId);
+    if (devs.length === 0) {
+      setCamWarn("0 cameras visible yet — click Preview Camera to grant browser permission or check USB webcam cable.");
+    } else {
+      setCamWarn("");
+    }
+    return devs;
+  };
+
+  const attachCameraStream = async (preferredId = selectedCamId) => {
+    if (pendingOpenRef.current) {
+      return pendingOpenRef.current;
+    }
+    const run = async () => {
+      stopPreviewLoop();
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+
+      const opened = await openBestCameraStream(preferredId, mode === "return");
+      if (opened.devices.length) setCameras(opened.devices);
+      if (opened.activeDeviceId) setSelectedCamId(opened.activeDeviceId);
+
+      if (opened.ok && opened.stream) {
+        streamRef.current = opened.stream;
+        setCamLive(true);
+        setCamWarn("");
+        const v = previewVideoRef.current;
+        if (v) {
+          v.srcObject = opened.stream;
+          await new Promise<void>((res) => {
+            if (v.readyState >= 1) return res();
+            const onMeta = () => { v.removeEventListener("loadedmetadata", onMeta); res(); };
+            v.addEventListener("loadedmetadata", onMeta);
+            setTimeout(res, 400);
+          });
+          await v.play().catch(() => {});
+        }
+        const activeName = opened.devices.find((d) => d.deviceId === opened.activeDeviceId)?.label || "Connected Webcam";
+        setStatus(`Camera ready: ${activeName}`);
+      } else {
+        setCamLive(false);
+        setCamWarn(opened.error);
+        setStatus("Camera blocked/not found — you can still record simulated timestamp proof or fix permission above.");
+      }
+
+      const pump = () => {
+        renderHudFrame();
+        rafRef.current = requestAnimationFrame(pump);
+      };
+      pump();
+      // Heartbeat keeps timestamp overlay advancing even if tab loses focus momentarily
+      tickTimerRef.current = window.setInterval(renderHudFrame, 250);
+      return opened.ok;
+    };
+    const promise = run().finally(() => {
+      pendingOpenRef.current = null;
+    });
+    pendingOpenRef.current = promise;
+    return promise;
+  };
 
   useEffect(() => {
+    refreshCameraList();
+    renderHudFrame();
     return () => {
-      cancelAnimationFrame(rafRef.current);
+      stopPreviewLoop();
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        try { recorderRef.current.stop(); } catch {}
+      }
       streamRef.current?.getTracks().forEach((t) => t.stop());
+      clipsRef.current.forEach((c) => URL.revokeObjectURL(c.url));
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const startRecording = async () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    let videoEl: HTMLVideoElement | null = null;
-    try {
-      const cam = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false });
-      streamRef.current = cam;
-      videoEl = document.createElement("video");
-      videoEl.srcObject = cam;
-      videoEl.muted = true;
-      await videoEl.play();
-      setStatus("Live camera + timestamp watermark recording...");
-    } catch {
-      setStatus("Camera unavailable/blocked — recording simulated timestamped proof feed.");
+    if (pendingOpenRef.current) {
+      await pendingOpenRef.current;
+    } else if (!streamRef.current || !streamRef.current.active) {
+      await attachCameraStream(selectedCamId);
     }
+    renderHudFrame();
 
-    const ctx = canvas.getContext("2d")!;
-    const drawFrame = () => {
-      if (videoEl && videoEl.readyState >= 2) {
-        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-      } else {
-        ctx.fillStyle = "#0f172a";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = "#f8fafc";
-        ctx.font = "bold 26px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(mode === "packing" ? "PACKING STATION PROOF CAM" : "RETURN UNBOXING PROOF CAM", canvas.width / 2, canvas.height / 2 - 15);
-        ctx.font = "16px monospace";
-        ctx.fillStyle = "#94a3b8";
-        ctx.fillText(note, canvas.width / 2, canvas.height / 2 + 25);
-      }
-
-      // Burn-in forensic HUD strip
-      ctx.fillStyle = "rgba(15,23,42,0.82)";
-      ctx.fillRect(0, canvas.height - 62, canvas.width, 62);
-      ctx.fillStyle = "#ffffff";
-      ctx.textAlign = "left";
-      ctx.font = "bold 18px monospace";
-      ctx.fillText(`${mode === "packing" ? "ORDER/AWB" : "RETURN AWB"}: ${awb}`, 18, canvas.height - 34);
-      ctx.font = "14px monospace";
-      ctx.fillStyle = "#fbbf24";
-      ctx.fillText(`IST: ${new Date().toLocaleString("en-IN")} | ${note}`, 18, canvas.height - 12);
-
-      rafRef.current = requestAnimationFrame(drawFrame);
-    };
-    drawFrame();
+    if (typeof MediaRecorder === "undefined" || typeof canvas.captureStream !== "function") {
+      setCamWarn("MediaRecorder / canvas.captureStream is unsupported in this browser. Update Chrome/Edge.");
+      return;
+    }
 
     const chunks: Blob[] = [];
     const stream = canvas.captureStream(24);
-    const mr = new MediaRecorder(stream, {
-      mimeType: MediaRecorder.isTypeSupported("video/webm") ? "video/webm" : undefined,
-      videoBitsPerSecond: bitrateKbps * 1000,
-    });
+    const format = pickSupportedVideoMime();
+    const opts: MediaRecorderOptions = { videoBitsPerSecond: bitrateKbps * 1000 };
+    if (format.mimeType) opts.mimeType = format.mimeType;
+
+    let mr: MediaRecorder;
+    try {
+      mr = new MediaRecorder(stream, opts);
+    } catch {
+      mr = new MediaRecorder(stream);
+    }
+    const mimeUsed = mr.mimeType || format.mimeType || "video/webm";
+
     mr.ondataavailable = (ev) => {
-      if (ev.data.size) chunks.push(ev.data);
+      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
     };
     mr.onstop = () => {
-      cancelAnimationFrame(rafRef.current);
+      stopPreviewLoop();
+      clearInterval(secTimerRef.current);
+      setRecording(false);
+      setElapsedSec(0);
+      stream.getTracks().forEach((t) => t.stop());
       streamRef.current?.getTracks().forEach((t) => t.stop());
-      const blob = new Blob(chunks, { type: "video/webm" });
+      streamRef.current = null;
+      setCamLive(false);
+
+      if (!chunks.length) {
+        setCamWarn("No video frames were captured. Click Preview Camera first and record for at least 1 second.");
+        return;
+      }
+      const blob = new Blob(chunks, { type: mimeUsed });
       const url = URL.createObjectURL(blob);
-      setClips((c) => [{ awb, note, url, time: new Date().toLocaleTimeString("en-IN") }, ...c]);
-      trackToolCount(mode === "packing" ? "packing-video-recorder" : "return-unpacking-video-recorder");
+      const snap = metaRef.current;
+      setClips((c) => [
+        {
+          awb: snap.awb,
+          note: snap.note,
+          url,
+          ext: format.ext,
+          time: new Date().toLocaleTimeString("en-IN"),
+          sizeKb: Math.max(1, Math.round(blob.size / 1024)),
+        },
+        ...c,
+      ]);
+      setStatus("Evidence clip saved below with preview & download.");
+      trackToolCount(snap.mode === "packing" ? "packing-video-recorder" : "return-unpacking-video-recorder");
     };
+
     recorderRef.current = mr;
-    mr.start(500);
+    mr.start(400);
+    setElapsedSec(0);
     setRecording(true);
+    setStatus(camLive ? "Recording live camera + IST timestamp watermark..." : "Recording timestamped canvas proof feed...");
+    secTimerRef.current = window.setInterval(() => setElapsedSec((s) => s + 1), 1000);
   };
 
   const stopRecording = () => {
-    recorderRef.current?.stop();
-    setRecording(false);
-    setStatus("Recording saved below. Ready for next parcel.");
+    const mr = recorderRef.current;
+    if (mr && mr.state !== "inactive") {
+      try { mr.requestData(); } catch {}
+      mr.stop();
+    } else {
+      setRecording(false);
+    }
   };
 
   return (
     <div className="grid gap-5 lg:grid-cols-12">
-      <div className="card space-y-4 p-5 lg:col-span-5">
+      <div className="card space-y-3.5 p-5 lg:col-span-5">
+        {/* Camera Detection & Device Switcher */}
+        <div className="rounded-2xl border border-line bg-soft/60 p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-extrabold text-brand">Camera Input ({cameras.length} detected)</span>
+            <button type="button" onClick={refreshCameraList} disabled={recording} className="btn btn-ghost py-1 px-2 text-[11px]">
+              <RefreshCw className="h-3 w-3" /> Detect Cameras
+            </button>
+          </div>
+          {cameras.length > 0 && (
+            <select
+              className="input text-xs py-1.5"
+              value={selectedCamId}
+              disabled={recording}
+              onChange={async (e) => {
+                const nextId = e.target.value;
+                setSelectedCamId(nextId);
+                if (camLive) await attachCameraStream(nextId);
+              }}
+            >
+              {cameras.map((cam) => (
+                <option key={cam.deviceId} value={cam.deviceId}>
+                  {cam.label}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            disabled={recording}
+            onClick={() => attachCameraStream(selectedCamId)}
+            className="btn btn-primary w-full py-1.5 text-xs"
+          >
+            <Camera className="h-3.5 w-3.5" /> {camLive ? "Restart Live Camera Preview" : "Enable & Preview Camera"}
+          </button>
+        </div>
+
         <div>
           <label className="label">{mode === "packing" ? "Order ID / AWB Barcode (Enter to Toggle Record)" : "Return AWB / Order ID (Enter to Toggle Record)"}</label>
           <input
@@ -941,6 +1124,7 @@ const WatermarkVideoRecorder: React.FC<{
             <option value={1800}>High Clarity Evidence (~13 MB/min)</option>
           </select>
         </div>
+        {camWarn && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">{camWarn}</p>}
         <p className="text-xs font-medium text-muted">{status}</p>
         <div className="flex gap-3">
           {!recording ? (
@@ -949,7 +1133,7 @@ const WatermarkVideoRecorder: React.FC<{
             </button>
           ) : (
             <button type="button" onClick={stopRecording} className="btn btn-primary flex-1 bg-rose-600 hover:bg-rose-700">
-              <Square className="h-4 w-4" /> Stop &amp; Save Clip
+              <Square className="h-4 w-4" /> Stop &amp; Save Clip ({elapsedSec}s)
             </button>
           )}
         </div>
@@ -959,7 +1143,7 @@ const WatermarkVideoRecorder: React.FC<{
               type="button"
               onClick={() =>
                 downloadWordHtml(
-                  `<h2>SAFE-T / SPF Return Dispute Claim Summary</h2><p><strong>Return AWB:</strong> ${awb}</p><p><strong>Finding:</strong> ${note}</p><p><strong>Timestamp:</strong> ${new Date().toLocaleString("en-IN")}</p><p>Attached continuous 360-degree unpacking video showing intact courier seal prior to opening and defective/wrong item inside.</p>`,
+                  `<h2>SAFE-T / SPF Return Dispute Claim Summary</h2><p><strong>Return AWB:</strong> ${escapeHtml(awb)}</p><p><strong>Finding:</strong> ${escapeHtml(note)}</p><p><strong>Timestamp:</strong> ${new Date().toLocaleString("en-IN")}</p><p>Attached continuous 360-degree unpacking video showing intact courier seal prior to opening and defective/wrong item inside.</p>`,
                   `claim-${awb}.doc`,
                   "Return Claim Evidence Summary",
                 )
@@ -979,20 +1163,24 @@ const WatermarkVideoRecorder: React.FC<{
       </div>
 
       <div className="card space-y-4 p-5 lg:col-span-7">
+        <video ref={previewVideoRef} muted playsInline autoPlay className="pointer-events-none fixed -left-[9999px] h-px w-px opacity-0" />
         <canvas ref={canvasRef} width={720} height={405} className="w-full rounded-2xl border border-line bg-slate-900" />
         <div className="space-y-2">
           <h3 className="text-sm font-extrabold text-brand flex items-center gap-1.5">
             <Video className="h-4 w-4 text-accent" /> Recorded Evidence Clips ({clips.length})
           </h3>
           {clips.map((c, idx) => (
-            <div key={idx} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3 text-xs">
-              <div>
-                <div className="font-bold text-brand">{c.awb}</div>
-                <div className="text-muted">{c.note} · {c.time}</div>
+            <div key={idx} className="space-y-2 rounded-xl border border-line p-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-bold text-brand">{c.awb}</div>
+                  <div className="text-muted">{c.note} · {c.time} · {c.sizeKb} KB</div>
+                </div>
+                <a href={c.url} download={`${mode}-${c.awb.replace(/[^a-z0-9]/gi, "_")}.${c.ext}`} className="btn btn-primary py-1.5 text-xs">
+                  <Download className="h-3.5 w-3.5" /> Download .{c.ext}
+                </a>
               </div>
-              <a href={c.url} download={`${mode}-${c.awb.replace(/[^a-z0-9]/gi, "_")}.webm`} className="btn btn-primary py-1.5 text-xs">
-                <Download className="h-3.5 w-3.5" /> Download .webm
-              </a>
+              <video src={c.url} controls playsInline className="w-full max-h-48 rounded-lg bg-slate-950" />
             </div>
           ))}
         </div>
@@ -1001,8 +1189,8 @@ const WatermarkVideoRecorder: React.FC<{
   );
 };
 
-export const PackingVideoRecorderTool: React.FC = () => <WatermarkVideoRecorder mode="packing" />;
-export const ReturnUnpackingVideoTool: React.FC = () => <WatermarkVideoRecorder mode="return" />;
+export const PackingVideoRecorderTool: React.FC = () => <WatermarkVideoRecorder key="packing" mode="packing" />;
+export const ReturnUnpackingVideoTool: React.FC = () => <WatermarkVideoRecorder key="return" mode="return" />;
 
 /* =========================================================================
  * 6. WAREHOUSE LOCATION OPTIMISER

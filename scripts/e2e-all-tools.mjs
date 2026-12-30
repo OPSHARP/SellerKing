@@ -62,13 +62,22 @@ const INTERACTIVE_PROBES = {
     return emptyAlert && matched && logSaved;
   },
   "packing-video-recorder": async (page) => {
+    await page.getByRole("button", { name: /Detect Cameras/i }).click();
+    await page.getByRole("button", { name: /Enable & Preview Camera/i }).click();
+    await page.getByText(/Camera ready:/i).waitFor({ timeout: 5000 }).catch(() => {});
     await page.getByRole("button", { name: /Start Packing Record/i }).click();
-    await page.waitForTimeout(450);
+    await page.waitForTimeout(750);
     await page.getByRole("button", { name: /Stop & Save Clip/i }).click();
-    await page.getByText(/Download \.webm/i).waitFor({ timeout: 8000 });
+    await page.getByText(/Download \.(webm|mp4)/i).waitFor({ timeout: 8000 });
     return true;
   },
   "return-unpacking-video-recorder": async (page) => {
+    await page.getByRole("button", { name: /Detect Cameras/i }).click();
+    await page.getByRole("button", { name: /Start Unboxing Record/i }).click();
+    await page.waitForTimeout(650);
+    await page.getByRole("button", { name: /Stop & Save Clip/i }).click();
+    await page.getByText(/Download \.(webm|mp4)/i).waitFor({ timeout: 8000 });
+    await expectDownload(page, page.getByRole("link", { name: /Download \.(webm|mp4)/i }), 500);
     const ticketLink = await page.getByRole("link", { name: /Draft Formal Claim Ticket/i }).isVisible();
     await expectDownload(page, page.getByRole("button", { name: /Download SAFE-T \/ SPF Claim Doc/i }), 150);
     return ticketLink;
@@ -797,6 +806,7 @@ async function run() {
   const browser = await chromium.launch({
     executablePath: fs.existsSync(CHROME_PATH) ? CHROME_PATH : undefined,
     headless: true,
+    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
   });
   const context = await browser.newContext({ viewport: { width: 1366, height: 820 }, acceptDownloads: true });
   const page = await context.newPage();
