@@ -30,6 +30,31 @@ export const PaymentReconciliationTool: React.FC = () => {
   const [aiBusy, setAiBusy] = useState(false);
   const [aiResult, setAiResult] = useState<{ headline: string; highlights?: string[]; lossAlerts?: string[]; nextSteps?: string[] } | null>(null);
 
+  // Instant Business Profit & Loss (P&L) Statement inputs
+  const [pnlOrders, setPnlOrders] = useState(250);
+  const [pnlAvgSp, setPnlAvgSp] = useState(549);
+  const [pnlRetPct, setPnlRetPct] = useState(14);
+  const [pnlCogsPerUnit, setPnlCogsPerUnit] = useState(185);
+  const [pnlCommPct, setPnlCommPct] = useState(12);
+  const [pnlShipPerOrder, setPnlShipPerOrder] = useState(68);
+  const [pnlAdsSpend, setPnlAdsSpend] = useState(9500);
+  const [pnlPkgFixed, setPnlPkgFixed] = useState(6500);
+
+  const pnl = useMemo(() => {
+    const dispatched = Math.max(0, pnlOrders);
+    const delivered = Math.max(0, Math.round(dispatched * (1 - pnlRetPct / 100)));
+    const returned = dispatched - delivered;
+    const grossSales = round2(delivered * pnlAvgSp);
+    const totalCogs = round2(delivered * pnlCogsPerUnit);
+    const platformFees = round2(grossSales * (pnlCommPct / 100));
+    const shippingCost = round2(dispatched * pnlShipPerOrder + returned * (pnlShipPerOrder * 0.9));
+    const totalExpenses = round2(totalCogs + platformFees + shippingCost + pnlAdsSpend + pnlPkgFixed);
+    const netProfit = round2(grossSales - totalExpenses);
+    const netMarginPct = grossSales > 0 ? round2((netProfit / grossSales) * 100) : 0;
+    const perDeliveredProfit = delivered > 0 ? round2(netProfit / delivered) : 0;
+    return { dispatched, delivered, returned, grossSales, totalCogs, platformFees, shippingCost, totalExpenses, netProfit, netMarginPct, perDeliveredProfit };
+  }, [pnlOrders, pnlAvgSp, pnlRetPct, pnlCogsPerUnit, pnlCommPct, pnlShipPerOrder, pnlAdsSpend, pnlPkgFixed]);
+
   const costMap = useMemo(() => {
     const map: Record<string, number> = {};
     skuCostsText.split(",").forEach((pair) => {
@@ -79,7 +104,71 @@ export const PaymentReconciliationTool: React.FC = () => {
 
   return (
     <div className="space-y-5">
+      {/* Quick Business Profit & Loss (P&L) Statement */}
       <div className="card space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+          <div>
+            <h3 className="text-base font-extrabold text-brand">Monthly / Batch Profit &amp; Loss Statement (P&amp;L)</h3>
+            <p className="text-xs text-muted">Enter your monthly orders, COGS, returns, shipping &amp; ad spend for instant Net Profit &amp; Loss — or upload a marketplace payment sheet below.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              exportSheetsToXlsx(
+                {
+                  Profit_And_Loss: [
+                    ["Line Item", "Amount (₹)"],
+                    ["Dispatched Orders", pnl.dispatched],
+                    ["Delivered Orders", pnl.delivered],
+                    ["Returns / RTO Orders", pnl.returned],
+                    ["Gross Delivered Revenue", pnl.grossSales],
+                    ["Less: Product COGS", -pnl.totalCogs],
+                    ["Less: Marketplace Commission & Closing", -pnl.platformFees],
+                    ["Less: Forward + Return Shipping", -pnl.shippingCost],
+                    ["Less: Ad Spend", -pnlAdsSpend],
+                    ["Less: Packaging & Fixed Overhead", -pnlPkgFixed],
+                    ["NET PROFIT / LOSS", pnl.netProfit],
+                    ["Net Margin %", pnl.netMarginPct],
+                  ],
+                },
+                "seller-profit-and-loss-statement.xlsx",
+              )
+            }
+            className="btn btn-primary text-xs"
+          >
+            <Download className="h-4 w-4" /> Export P&amp;L .xlsx
+          </button>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-4 lg:grid-cols-8">
+          <div><label className="label">Total Orders</label><input type="number" className="input" value={pnlOrders} onChange={(e) => setPnlOrders(Number(e.target.value))} /></div>
+          <div><label className="label">Avg SP ₹</label><input type="number" className="input" value={pnlAvgSp} onChange={(e) => setPnlAvgSp(Number(e.target.value))} /></div>
+          <div><label className="label">Return/RTO %</label><input type="number" className="input" value={pnlRetPct} onChange={(e) => setPnlRetPct(Number(e.target.value))} /></div>
+          <div><label className="label">COGS / Unit ₹</label><input type="number" className="input" value={pnlCogsPerUnit} onChange={(e) => setPnlCogsPerUnit(Number(e.target.value))} /></div>
+          <div><label className="label">Platform Fee %</label><input type="number" className="input" value={pnlCommPct} onChange={(e) => setPnlCommPct(Number(e.target.value))} /></div>
+          <div><label className="label">Ship / Order ₹</label><input type="number" className="input" value={pnlShipPerOrder} onChange={(e) => setPnlShipPerOrder(Number(e.target.value))} /></div>
+          <div><label className="label">Total Ad Spend ₹</label><input type="number" className="input" value={pnlAdsSpend} onChange={(e) => setPnlAdsSpend(Number(e.target.value))} /></div>
+          <div><label className="label">Pkg + Fixed ₹</label><input type="number" className="input" value={pnlPkgFixed} onChange={(e) => setPnlPkgFixed(Number(e.target.value))} /></div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-4">
+          <div className="rounded-2xl bg-soft p-3.5"><div className="text-xs text-muted font-bold">Delivered Revenue ({pnl.delivered} pcs)</div><div className="text-xl font-black text-brand">₹{pnl.grossSales.toLocaleString("en-IN")}</div></div>
+          <div className="rounded-2xl bg-soft p-3.5"><div className="text-xs text-muted font-bold">Total Costs (COGS + Fees + Ads)</div><div className="text-xl font-black text-rose-700">₹{pnl.totalExpenses.toLocaleString("en-IN")}</div></div>
+          <div className={`rounded-2xl p-3.5 ${pnl.netProfit >= 0 ? "bg-emerald-50" : "bg-rose-50"}`}>
+            <div className={`text-xs font-bold ${pnl.netProfit >= 0 ? "text-emerald-800" : "text-rose-800"}`}>
+              Net {pnl.netProfit >= 0 ? "Profit" : "Loss"} ({pnl.netMarginPct}%)
+            </div>
+            <div className={`text-xl font-black ${pnl.netProfit >= 0 ? "text-emerald-900" : "text-rose-900"}`}>
+              ₹{pnl.netProfit.toLocaleString("en-IN")}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-cream p-3.5"><div className="text-xs font-bold text-accent-dark">Profit / Delivered Order</div><div className="text-xl font-black text-brand">₹{pnl.perDeliveredProfit}</div></div>
+        </div>
+      </div>
+
+      {/* Order-by-Order Marketplace Payment CSV / XLSX Settlement Audit */}
+      <div className="card space-y-4 p-5">
+        <div className="text-sm font-extrabold text-brand">Upload Payment Settlement File (Amazon / Flipkart / Meesho CSV or XLSX)</div>
         <div className="grid gap-3 md:grid-cols-3">
           <div>
             <label className="label">Upload Payment CSV / XLSX</label>

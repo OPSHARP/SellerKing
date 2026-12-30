@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Chrome, ChevronDown, Menu, Search, X, Sparkles, Download, Building2, Languages } from "lucide-react";
-import { CATEGORIES, TOOLS, type ToolDef } from "../data/catalog";
+import { CATEGORIES, TOOLS, sortBySellerPriority, type ToolDef } from "../data/catalog";
 import { ToolIcon } from "./ToolIcon";
 import { ToolInfoTip } from "./ToolInfoTip";
 import { ChromeExtModal } from "./ChromeExtModal";
@@ -75,16 +75,18 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
 
   const matches = useMemo<ToolDef[]>(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return TOOLS.filter((t) => t.popular).slice(0, 8);
-    return TOOLS.filter(
-      (t) =>
-        t.name.toLowerCase().includes(q) ||
-        t.short.toLowerCase().includes(q) ||
-        t.tagline.toLowerCase().includes(q) ||
-        t.description.toLowerCase().includes(q) ||
-        t.slug.toLowerCase().includes(q) ||
-        t.tags.some((tag) => tag.toLowerCase().includes(q)) ||
-        (t.markets || []).some((m) => m.toLowerCase().includes(q)),
+    if (!q) return sortBySellerPriority(TOOLS.filter((t) => t.popular)).slice(0, 8);
+    return sortBySellerPriority(
+      TOOLS.filter(
+        (t) =>
+          t.name.toLowerCase().includes(q) ||
+          t.short.toLowerCase().includes(q) ||
+          t.tagline.toLowerCase().includes(q) ||
+          t.description.toLowerCase().includes(q) ||
+          t.slug.toLowerCase().includes(q) ||
+          t.tags.some((tag) => tag.toLowerCase().includes(q)) ||
+          (t.markets || []).some((m) => m.toLowerCase().includes(q)),
+      ),
     ).slice(0, 10);
   }, [query]);
 
@@ -430,7 +432,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
           <div>
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-brand">{tCopy.footerPopular}</h3>
             <ul className="mt-2.5 space-y-1.5 text-xs text-muted">
-              {TOOLS.filter((t) => t.popular).map((t) => (
+              {sortBySellerPriority(TOOLS.filter((t) => t.popular)).map((t) => (
                 <li key={t.slug} className="flex items-center gap-1.5">
                   <Link to={`/${t.slug}/`} className="hover:text-accent-dark">
                     {t.name}

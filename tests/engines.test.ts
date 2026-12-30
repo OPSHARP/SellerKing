@@ -4,7 +4,7 @@ import { TOOL_ICON_SPECS } from "../src/components/ToolIcon";
 import { ALL_COUNTRIES, ALL_ISO_CODES, detectAutoCountryGeo, getCountryMeta } from "../src/engines/country";
 import { CATEGORY_HINGLISH, UI_COPY } from "../src/i18n/translations";
 import { formatCameraError, isCameraContextSupported, pickSupportedVideoMime } from "../src/engines/camera";
-import { resolveLabelCropBox } from "../src/engines/pdfEngine";
+import { compareSizeLabels, resolveLabelCropBox } from "../src/engines/pdfEngine";
 import {
   calcBoxSize,
   calcChinaImport,
@@ -511,5 +511,27 @@ describe("Pro-Seller Audit Bug Regressions", () => {
     );
     expect(thermalAmazon.appliedMarket).toBe("amazon");
     expect(thermalAmazon.box.bottomPct).toBe(2);
+
+    const snapdeal = resolveLabelCropBox(
+      { detectedMarket: "snapdeal", lines: [{ y: 400, text: "Snapdeal", items: [{ x: 40, text: "Snapdeal" }] }], width: 842, height: 595 },
+      842,
+      595,
+      { market: "auto", cropMode: "auto", customBox: { topPct: 4, bottomPct: 50, leftPct: 4, rightPct: 4 } },
+    );
+    expect(snapdeal.appliedMarket).toBe("snapdeal");
+    expect(snapdeal.box.rightPct).toBe(50);
+
+    const unrecognized = resolveLabelCropBox(
+      { detectedMarket: "unknown", lines: [{ y: 700, text: "Random Document", items: [{ x: 30, text: "Doc" }] }], width: 595, height: 842 },
+      595,
+      842,
+      { market: "auto", cropMode: "auto", customBox: { topPct: 4, bottomPct: 50, leftPct: 4, rightPct: 4 } },
+    );
+    expect(unrecognized.unrecognized).toBe(true);
+    expect(unrecognized.box.bottomPct).toBe(2);
+
+    expect(compareSizeLabels("S", "M")).toBeLessThan(0);
+    expect(compareSizeLabels("M", "XL")).toBeLessThan(0);
+    expect(compareSizeLabels("28", "32")).toBeLessThan(0);
   });
 });

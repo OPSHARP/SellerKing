@@ -33,29 +33,43 @@ export interface ToolDef {
 
 export const CATEGORIES: ToolCategory[] = [
   { id: "shipping", name: "Shipping", description: "Label cropping, handover manifests, dispatch scans, packing video, courier rates & COD tools", accent: "bg-sky-500" },
+  { id: "ads", name: "Fees & Profit", description: "Price calculator, Profit & Loss statement, payment reconciliation, RTO loss, ads analyzer & weight disputes", accent: "bg-orange-500" },
   { id: "packaging", name: "Packaging", description: "Fragile stickers, polybag & corrugated box calculators, packing material specs", accent: "bg-amber-500" },
   { id: "tags", name: "Product Tags", description: "Legal Metrology MRP stickers, Code128/EAN-13 barcodes, FSSAI food, serial & wash care labels", accent: "bg-emerald-500" },
   { id: "marketing", name: "Marketing", description: "Thank-you review cards, festive sale posters, WhatsApp order links & QR buttons", accent: "bg-rose-500" },
   { id: "support", name: "Support", description: "AI seller support ticket writer & fake marketplace email phishing detector", accent: "bg-indigo-500" },
   { id: "start", name: "Start Business", description: "Starter warehouse hardware planner, verified .gov.in portals & GST registration checklists", accent: "bg-violet-500" },
-  { id: "ads", name: "Fees & Profit", description: "Payment reconciliation, marketplace pricing, RTO loss, ads analyzer, weight disputes & textile costing", accent: "bg-orange-500" },
   { id: "billing", name: "Billing & Finance", description: "GST invoices, HSN, PDF/Excel editors, bank statement analyzers, TDS/TCS, EMI, QR stands & challans", accent: "bg-teal-500" },
   { id: "compliance", name: "Compliance", description: "GSTIN check, E-way bill limits & bulk JSON, GSTR-1 builder, trademark classes & product rules", accent: "bg-cyan-600" },
   { id: "listing", name: "Listing & AI", description: "Chrome extension autofill, bulk Excel makers, listing SEO analyzer, photo resizer & size charts", accent: "bg-fuchsia-500" },
   { id: "research", name: "Product Research & Brand Launch", description: "MarketBaaz-inspired ASIN Sales Decoder, BSR Estimator, Keyword/Reverse-ASIN, Brand Insights, Supplier Finder, Brand Kit ZIP & 90-Day Plan", accent: "bg-indigo-600" },
 ];
 
+export const TOP_PRIORITY_SLUGS = [
+  "label-cropper",
+  "ecommerce-price-profit-calculator-india",
+  "payment-reconciliation",
+] as const;
+
+export function sortBySellerPriority(list: ToolDef[]): ToolDef[] {
+  const rank = (slug: string) => {
+    const idx = (TOP_PRIORITY_SLUGS as readonly string[]).indexOf(slug);
+    return idx >= 0 ? idx : 999;
+  };
+  return [...list].sort((a, b) => rank(a.slug) - rank(b.slug));
+}
+
 export const TOOLS: ToolDef[] = [
   // A. SHIPPING (13)
   {
     slug: "label-cropper",
     name: "Shipping Label Cropper",
-    short: "Label Cropper",
+    short: "Shipping Label Cropper",
     group: "shipping",
-    tagline: "Crop A4 labels to 4×6 thermal or A4 4-up PDF",
-    description: "Crop Meesho, Flipkart & Amazon Easy Ship PDFs into thermal 4×6/3×5 or A4 4-up sheets with SKU sorting, store QR, and tax invoice layouts.",
+    tagline: "Auto-crop Meesho, Flipkart, Amazon, Snapdeal & AJIO labels",
+    description: "Drop one or many label PDFs to auto-detect 5 marketplaces, trim dead invoice borders precisely, sort by Courier/SKU/Size/Colour, stamp SKU tables, page numbers, store QR & print 4×6 or A4 4/6/8-up PDFs.",
     markets: ["meesho", "flipkart", "amazon"],
-    tags: ["4×6 thermal", "SKU sort", "Invoice split"],
+    tags: ["4×6 / A4 6-up", "SKU & Size Sort", "Auto Detect"],
     popular: true,
   },
   {
@@ -356,26 +370,26 @@ export const TOOLS: ToolDef[] = [
 
   // G. FEES & PROFIT (10)
   {
-    slug: "payment-reconciliation",
-    name: "Payment Reconciliation",
-    short: "Payment Reco",
-    group: "ads",
-    tagline: "Marketplace payment files → SKU profit & AI summary",
-    description: "Reconcile Amazon, Flipkart & Meesho payment reports order-by-order, match COGS, spot loss orders, export Excel & get Hinglish/EN AI summary.",
-    markets: ["meesho", "flipkart", "amazon"],
-    tags: ["SKU P&L", "Order audit", "Excel + AI"],
-    usesServerApi: true,
-    popular: true,
-  },
-  {
     slug: "ecommerce-price-profit-calculator-india",
-    name: "Ecommerce Price & Profit Calculator",
-    short: "Profit Calc",
+    name: "Price Calculator (Amazon / Flipkart / Meesho)",
+    short: "Price Calculator",
     group: "ads",
     tagline: "Side-by-side Amazon, Flipkart & Meesho selling price",
     description: "Compute exact selling price (49/99 rounding), break-even price, return/RTO cost, Net GST after ITC & profit across all 3 marketplaces.",
     markets: ["meesho", "flipkart", "amazon"],
     tags: ["ITC GST", "49/99 price", "Editable fees"],
+    popular: true,
+  },
+  {
+    slug: "payment-reconciliation",
+    name: "Profit & Loss / Payment Reconciliation",
+    short: "Profit & Loss",
+    group: "ads",
+    tagline: "Monthly Profit & Loss statement + settlement CSV P&L audit",
+    description: "Calculate monthly/order Profit & Loss across gross sales, returns, COGS, fees, ads & overheads, plus reconcile Amazon/Flipkart/Meesho payment reports order-by-order.",
+    markets: ["meesho", "flipkart", "amazon"],
+    tags: ["Profit & Loss", "SKU P&L", "Excel + PDF"],
+    usesServerApi: true,
     popular: true,
   },
   {
@@ -901,7 +915,12 @@ export const TOOL_ALIASES: Record<string, { target: string; market?: "meesho" | 
     heading: "Flipkart Bulk Listing File Maker",
   },
   "bulk-listing-file-maker": { target: "meesho-bulk-listing-file-maker" },
+  "price-calculator": { target: "ecommerce-price-profit-calculator-india", heading: "Price Calculator (Amazon / Flipkart / Meesho)" },
   "profit-calculator": { target: "ecommerce-price-profit-calculator-india" },
+  "profit-and-loss": { target: "payment-reconciliation", heading: "Profit & Loss / Payment Reconciliation" },
+  "profit-loss": { target: "payment-reconciliation", heading: "Profit & Loss / Payment Reconciliation" },
+  "snapdeal-shipping-label-cropper": { target: "label-cropper", heading: "Snapdeal Shipping Label Cropper" },
+  "ajio-shipping-label-cropper": { target: "label-cropper", heading: "AJIO Shipping Label Cropper" },
   "meesho-shipping-label-cropper": { target: "label-cropper", market: "meesho", heading: "Meesho Shipping Label Cropper" },
   "flipkart-shipping-label-cropper": { target: "label-cropper", market: "flipkart", heading: "Flipkart Shipping Label Cropper" },
   "amazon-shipping-label-cropper": { target: "label-cropper", market: "amazon", heading: "Amazon Shipping Label Cropper" },
