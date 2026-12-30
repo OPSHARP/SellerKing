@@ -415,7 +415,7 @@ export const DuplicatePaymentDetectorTool: React.FC = () => {
           ) : (
             flagged.map((f, i) => (
               <div key={i} className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-rose-900">
-                <div className="font-black">Possible Double Payment: ₹{f.a.debit} ({f.gapDays} day gap)</div>
+                <div className="font-black">Possible Double Payment: ₹{f.a.debit.toLocaleString("en-IN")} ({f.gapDays} day gap)</div>
                 <div>#1: {f.a.date} — {f.a.desc}</div>
                 <div>#2: {f.b.date} — {f.b.desc}</div>
               </div>

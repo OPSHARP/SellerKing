@@ -1,11 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { Search, Sparkles, ArrowRight, CheckCircle2, HelpCircle, Globe, RotateCcw } from "lucide-react";
 import { CATEGORIES, TOOLS, sortBySellerPriority, type ToolDef, type ToolGroupId } from "../data/catalog";
 import { SITE_DESCRIPTION, SITE_KEYWORDS, SITE_TITLE_DEFAULT } from "../constants/seo";
 import { useSeo } from "../hooks/useSeo";
 import { faqPageJsonLd, organizationJsonLd, websiteJsonLd } from "../services/seo/structured-data";
-import { isStaticOnlyHost } from "../services/runtime";
 import { ALL_COUNTRIES, TOP_ECOM_COUNTRIES, TOP_ECOM_GEOS, useCountryState } from "../engines/country";
 import { ToolIcon } from "../components/ToolIcon";
 import { ToolInfoTip } from "../components/ToolInfoTip";
@@ -69,8 +68,6 @@ export const HomePage: React.FC = () => {
       return "";
     }
   });
-  const [totalUses, setTotalUses] = useState<number | null>(null);
-
   useSeo(
     {
       path: "/",
@@ -80,14 +77,6 @@ export const HomePage: React.FC = () => {
     },
     [organizationJsonLd(), websiteJsonLd(), faqPageJsonLd(HOME_FAQS)],
   );
-
-  useEffect(() => {
-    if (isStaticOnlyHost()) return;
-    fetch("/api/stats")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d && setTotalUses(Number(d.total) || 0))
-      .catch(() => {});
-  }, []);
 
   const filteredTools = sortBySellerPriority(
     TOOLS.filter((t) => {
@@ -152,11 +141,6 @@ export const HomePage: React.FC = () => {
                 <span className="chip bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/30">
                   <CheckCircle2 className="h-3.5 w-3.5" /> {tCopy.heroChipOpen}
                 </span>
-                {totalUses !== null && (
-                  <span className="chip bg-white/10 text-slate-200">
-                    {totalUses.toLocaleString("en-IN")} {tCopy.heroTasksSuffix}
-                  </span>
-                )}
               </div>
 
               <h1 className="text-3xl font-black leading-tight tracking-tight sm:text-5xl">

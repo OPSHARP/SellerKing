@@ -8,7 +8,7 @@ if (!is_writable(__DIR__)) {
 }
 
 $defaultStats = [
-  'total' => 14820,
+  'total' => 0,
   'tools' => [],
   'ratings' => [],
 ];

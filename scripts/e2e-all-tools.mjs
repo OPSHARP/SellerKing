@@ -298,9 +298,9 @@ const INTERACTIVE_PROBES = {
       makeCsvUpload("ads.csv", "Keyword,Spend,Sales,Orders\ncotton kurti,450,0,0\nprinted kurta,300,2400,4"),
     );
     const negBtn = page.getByRole("button", { name: /Copy \d+ Negative Exact Keywords/i });
-    const hasNeg = await negBtn.isVisible();
+    await negBtn.waitFor({ timeout: 5000 });
     await expectDownload(page, page.getByRole("button", { name: /Export Action Sheet/i }), 500);
-    return hasNeg && (await page.locator("body").innerText()).includes("Break-Even ACOS");
+    return (await page.locator("body").innerText()).includes("Break-Even ACOS");
   },
   "return-report-analyzer": async (page) => {
     await page.locator('input[type="file"]').first().setInputFiles(
@@ -313,7 +313,9 @@ const INTERACTIVE_PROBES = {
     await page.locator('input[type="file"]').first().setInputFiles(
       makeCsvUpload("weight.csv", "Order ID,SKU,Billed Weight (g),Shipping Fee\nORD1,KURTI-BLU-M,1000,120"),
     );
-    await expectDownload(page, page.getByRole("button", { name: /Export|Excel|Dispute/i }).first(), 500);
+    const claimBtn = page.getByRole("button", { name: /Download Dispute Claim Sheet/i });
+    await claimBtn.waitFor({ timeout: 5000 });
+    await expectDownload(page, claimBtn, 500);
     return (await page.locator("body").innerText()).includes("Estimated Claimable Overcharge");
   },
   "roas-calculator": async (page) => {
@@ -452,8 +454,10 @@ const INTERACTIVE_PROBES = {
     await main.locator('input[type="file"]').first().setInputFiles(
       makeCsvUpload("dups.csv", "Date,Narration,Debit,Credit\n2026-04-01,UPI DELHIVERY FREIGHT,4800,0\n2026-04-02,UPI DELHIVERY FREIGHT,4800,0"),
     );
+    await main.getByText(/4,800/).waitFor({ timeout: 5000 });
     const before = await main.innerText();
     await main.locator('input[type="number"]').nth(1).fill("5000");
+    await main.getByText(/No duplicate vendor payments detected/i).waitFor({ timeout: 3000 });
     const after = await main.innerText();
     return before.includes("4,800") && after.includes("No duplicate vendor payments detected");
   },
@@ -593,7 +597,7 @@ const INTERACTIVE_PROBES = {
   "category-brand-insights": async (page) => {
     const main = page.locator("main");
     const before = await main.innerText();
-    await main.locator("button").nth(1).click();
+    await main.getByRole("button", { name: /Fashion|Beauty|Electronics/i }).first().click();
     const after = await main.innerText();
     await expectDownload(page, main.getByRole("button", { name: /Export Excel/i }), 500);
     return before !== after;
@@ -621,7 +625,7 @@ const INTERACTIVE_PROBES = {
   "country-trending-product-finder": async (page) => {
     const main = page.locator("main");
     await main.locator("select").first().selectOption("US");
-    await page.getByText(/Today's Live Trends in United States/i).waitFor({ timeout: 8000 });
+    await page.getByText(/Today's Daily Rising Spikes in United States/i).waitFor({ timeout: 8000 });
     const txt = await main.innerText();
     return txt.includes("amazon.com") && /#1\s+/.test(txt);
   },
@@ -892,6 +896,9 @@ async function run() {
   if (!homeText.includes("85 Free E-Commerce Seller Tools")) {
     throw new Error("Homepage missing 85 tools badge");
   }
+  if (/live tasks run|14,820|tasks ab tak complete/i.test(homeText)) {
+    throw new Error("Homepage still shows fake task counter");
+  }
   const topChromeBtns = await page.locator("header button", { hasText: /Add to Chrome/i }).count();
   const bodyChromeBtns = await page.locator("main button, footer button", { hasText: /Add to Chrome|Install Chrome Copilot/i }).count();
   if (topChromeBtns !== 1 || bodyChromeBtns !== 0) {
@@ -921,11 +928,15 @@ async function run() {
   await page.getByRole("button", { name: /Save Profile Vault/i }).click();
   await page.getByText(/auto-use this profile/i).waitFor({ timeout: 3000 });
   await page.getByRole("button", { name: /Close Seller Profile Vault/i }).click();
-  await page.getByRole("button", { name: /^EN$/i }).click();
+  await page.getByRole("button", { name: /Switch language \(current English\)/i }).click();
+  const hiHomeText = await page.locator("body").innerText();
+  if (/tasks ab tak complete|live tasks run|14,820/i.test(hiHomeText)) {
+    throw new Error("Hinglish homepage still shows fake task counter");
+  }
   await page.goto(`${BASE}/tools/sales-decoder`, { waitUntil: "networkidle" });
   const hinglishShown = /Workflow Chain/i.test(await page.locator("body").innerText()) && (await page.locator("body").innerText()).includes("Kam reviews");
   if (!hinglishShown) throw new Error("Hinglish hint / Workflow Chain not rendered in ToolShell");
-  await page.getByRole("button", { name: /HINGLISH/i }).click();
+  await page.getByRole("button", { name: /Switch language \(current Hinglish\)/i }).click();
 
   // 3. Visit & interactively test ALL 85 tools (collect all issues across all 85 in one sweep)
   const results = [];
