@@ -22,5 +22,5 @@
     <animate attributeName="opacity" values="0.7;1;0.7" dur="2s" repeatCount="indefinite"/>
   </path>
   <text x="140" y="23" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="900">RELEASES v1.0.0</text>
-  <text x="140" y="37" text-anchor="middle" fill="#dbeafe" font-family="Segoe UI, system-ui, sans-serif" font-size="10.5" font-weight="700">Extension + Hosting ZIPs</text>
+  <text x="140" y="37" text-anchor="middle" fill="#dbeafe" font-family="Segoe UI, system-ui, sans-serif" font-size="10.5" font-weight="700">Chrome Extension .ZIP</text>
 </svg>

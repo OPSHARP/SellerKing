@@ -31,13 +31,3 @@ await zipDirectory(
   path.join(root, "extension"),
   path.join(outDir, `sellerking-chrome-extension-${version}.zip`),
 );
-
-const distDir = path.join(root, "dist");
-if (fs.existsSync(distDir)) {
-  await zipDirectory(
-    distDir,
-    path.join(outDir, `sellerking-infinityfree-dist-${version}.zip`),
-  );
-} else {
-  console.warn("dist/ not found — run npm run deploy:infinityfree before packaging dist ZIP.");
-}
