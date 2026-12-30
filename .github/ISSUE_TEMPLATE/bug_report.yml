@@ -7,7 +7,7 @@ body:
     id: tool
     attributes:
       label: Affected Tool Name / Route
-      placeholder: e.g. /tools/gstr1-report-maker or Chrome Extension v1.3.0
+      placeholder: e.g. /tools/gstr1-report-maker or Chrome Extension (v1.0.0)
     validations:
       required: true
   - type: textarea

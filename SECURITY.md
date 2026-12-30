@@ -8,8 +8,8 @@ SellerKing is designed so uploaded shipping labels, GSTR-1/MTR CSVs, bank statem
 
 | Version | Supported |
 |---|---|
-| `1.3.x` | Yes |
-| `< 1.3.0` | Upgrade to latest release |
+| `1.0.x` | Yes |
+| `< 1.0.0` | Upgrade to `v1.0.0` |
 
 ## Reporting a Vulnerability
 

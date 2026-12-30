@@ -2,18 +2,18 @@
 
 <img src="public/og-image.png" alt="SellerKing — 85 Free E-Commerce Seller Tools & Chrome Extension" width="100%" />
 
-# SellerKing — 85 Free E-Commerce Seller Tools OS
+# SellerKing v1.0.0 — 85 Free E-Commerce Seller Tools OS
 
 [![CI Verification](https://github.com/OPSHARP/SellerKing/actions/workflows/ci.yml/badge.svg)](https://github.com/OPSHARP/SellerKing/actions/workflows/ci.yml)
 [![GitHub Pages](https://github.com/OPSHARP/SellerKing/actions/workflows/pages.yml/badge.svg)](https://opsharp.github.io/SellerKing/)
-[![GitHub Release](https://img.shields.io/github/v/release/OPSHARP/SellerKing?include_prereleases&color=f0663b)](https://github.com/OPSHARP/SellerKing/releases)
+[![GitHub Release](https://img.shields.io/github/v/release/OPSHARP/SellerKing?color=f0663b)](https://github.com/OPSHARP/SellerKing/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](LICENSE)
 
 **Free, no-login browser OS for Indian & global marketplace sellers on Amazon, Flipkart, Meesho, Myntra, JioMart & Shopify D2C.**
 
-### Live Site: [https://opsharp.github.io/SellerKing/](https://opsharp.github.io/SellerKing/)
+### Live Site: [https://sellerking.free.je](https://sellerking.free.je)
 
-[Use Live Web App](https://opsharp.github.io/SellerKing/) · [Download Extension & Deploy Bundles (Releases)](https://github.com/OPSHARP/SellerKing/releases) · [InfinityFree PHP Hosting Guide](INFINITYFREE_DEPLOY.md) · [Docker Image Package](https://github.com/OPSHARP/SellerKing/pkgs/container/sellerking)
+[Open Live App (sellerking.free.je)](https://sellerking.free.je) · [GitHub Pages Mirror](https://opsharp.github.io/SellerKing/) · [Releases & ZIPs (v1.0.0)](https://github.com/OPSHARP/SellerKing/releases) · [Docker Package](https://github.com/OPSHARP/SellerKing/pkgs/container/sellerking)
 
 </div>
 
@@ -23,9 +23,9 @@
 
 - **85 Specialized Tools — Zero Login, Zero Paywall**: Every utility opens immediately with 1-click sample data and exports to `.pdf`, `.xlsx`, `.csv`, `.json`, `.doc`, `.jpg`, `.png`, `.webm`, and `.ics`.
 - **Browser-First Privacy**: Label PDFs, GST tax spreadsheets, bank statements, and product photos stay inside your browser via `pdf-lib`, `pdfjs-dist`, SheetJS (`xlsx`), Canvas 2D, and pure JS SVG barcode encoders.
-- **Full Technical SEO Out of the Box**: Auto-generated 93-URL `sitemap.xml`, `robots.txt`, dynamic canonicals, Open Graph (`public/og-image.png`), Twitter cards, and typed JSON-LD (`Organization`, `WebSite`, `SoftwareApplication`, `BreadcrumbList`, `FAQPage`).
-- **One Unified Chrome Extension (`v1.3.0`)**: Single **Add to Chrome** entry in the top header powers Amazon Best Sellers scanning, product ASIN/BSR extraction, 10-country daily Google Trends lookup, and 1-click listing autofill.
-- **Deploy Anywhere**: Works natively on **GitHub Pages** (static frontend), **InfinityFree** (zero-Node Apache + PHP 8 bundle), **Node.js**, or **Docker (`ghcr.io/opsharp/sellerking`)**.
+- **Full Technical SEO Built In**: Auto-generated 93-URL `sitemap.xml`, `robots.txt`, dynamic canonicals, Open Graph (`public/og-image.png`), Twitter cards, and typed JSON-LD (`Organization`, `WebSite`, `SoftwareApplication`, `BreadcrumbList`, `FAQPage`).
+- **One Unified Chrome Extension**: Single **Add to Chrome** button in the top header powers Amazon Best Sellers scanning, product ASIN/BSR extraction, 10-country daily Google Trends lookup, and 1-click listing autofill.
+- **Deploy Anywhere**: Production **InfinityFree PHP 8 + Apache bundle** live at [**sellerking.free.je**](https://sellerking.free.je), **GitHub Pages** static mirror, **Node.js**, or **Docker (`ghcr.io/opsharp/sellerking`)**.
 
 ---
 
@@ -47,28 +47,28 @@
 
 ---
 
-## Install the Unified Chrome Extension (`v1.3.0`)
+## Install the Unified Chrome Extension
 
-1. Grab [`sellerking-chrome-extension-v1.3.0.zip`](https://github.com/OPSHARP/SellerKing/releases) from **Releases** (or click **Add to Chrome** in the top header on the live site) and unzip it — *or* use the [`extension/`](extension/) folder from this repo.
+1. Visit [**https://sellerking.free.je**](https://sellerking.free.je) and click **Add to Chrome** in the top header (or download `sellerking-chrome-extension-v1.0.0.zip` from [**Releases**](https://github.com/OPSHARP/SellerKing/releases)) and unzip it — *or* use [`extension/`](extension/) from this repository.
 2. Open `chrome://extensions` in Chrome (or `edge://extensions` in Edge).
 3. Turn ON **Developer mode** (top-right).
 4. Click **Load unpacked** and select the extracted folder containing [`manifest.json`](extension/manifest.json).
-5. Pin **SellerKing Copilot**, open its popup, and verify **SellerKing Web App URL** matches your hosted URL (`https://opsharp.github.io/SellerKing` or your InfinityFree domain).
+5. Pin **SellerKing Copilot**, open its popup, and verify **SellerKing Web App URL** at the bottom is `https://sellerking.free.je`.
 
 ---
 
-## Prebuilt Releases & Docker Packages
+## Prebuilt Releases & Docker Packages (`v1.0.0`)
 
-- **GitHub Releases**: Download ready-to-use `sellerking-chrome-extension-v1.3.0.zip` and zero-build `sellerking-infinityfree-dist-v1.3.0.zip` directly from [**Releases**](https://github.com/OPSHARP/SellerKing/releases).
+- **GitHub Releases**: Download ready-to-use `sellerking-chrome-extension-v1.0.0.zip` and zero-build `sellerking-infinityfree-dist-v1.0.0.zip` from [**Releases**](https://github.com/OPSHARP/SellerKing/releases).
 - **GitHub Container Package (`ghcr.io`)**:
   ```bash
-  docker pull ghcr.io/opsharp/sellerking:latest
-  docker run -d -p 3000:3000 --name sellerking ghcr.io/opsharp/sellerking:latest
+  docker pull ghcr.io/opsharp/sellerking:v1.0.0
+  docker run -d -p 3000:3000 --name sellerking ghcr.io/opsharp/sellerking:v1.0.0
   ```
 
 ---
 
-## Self-Hosting & Development
+## Self-Hosting & InfinityFree PHP Deployment
 
 ```bash
 git clone https://github.com/OPSHARP/SellerKing.git
@@ -80,18 +80,18 @@ cp .env.example .env
 npm run dev:server   # Express API on http://localhost:3000
 npm run dev          # Vite frontend on http://localhost:5173
 
-# Build InfinityFree Apache + PHP 8 bundle (under 10 MB per file)
-VITE_SITE_URL=https://yourdomain.com npm run deploy:infinityfree
+# Build InfinityFree Apache + PHP 8 bundle (all files < 10 MB)
+VITE_SITE_URL=https://sellerking.free.je npm run deploy:infinityfree
 ```
 
-All external keys (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GST_VERIFY_API_URL`) are strictly **optional** ([`.env.example`](.env.example)).
+Upload everything inside `dist/` (`.htaccess`, `index.html`, `sitemap.xml`, `robots.txt`, `og-image.png`, `pdf.worker.min.js`, `assets/`, `api/*.php`, `downloads/`) directly into InfinityFree `/htdocs/`. Optional AI or GST keys (`GEMINI_API_KEY`, `GST_VERIFY_API_URL`) live in `/htdocs/api/config.php` or [`.env.example`](.env.example).
 
-### Quality & Verification Suite
+### Verification Commands
 
 ```bash
 npm run typecheck    # Strict TypeScript check
-npm test             # Vitest unit tests (calculators, GSTIN/compliance, recon, SEO, extension)
-npm run release:pack # Builds extension, InfinityFree PHP dist/, SEO files & ZIP packages
+npm test             # Vitest suite (calculators, GSTIN/compliance, recon, SEO, extension)
+npm run release:pack # Builds extension, InfinityFree PHP dist/, SEO files & v1.0.0 ZIP packages
 ```
 
 ---
