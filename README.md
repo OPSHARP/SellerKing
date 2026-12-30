@@ -1,7 +1,7 @@
 <div align="center">
 
 <a href="https://sellerking.free.je">
-  <img src="assets/readme/hero-banner.svg" alt="SellerKing OS — 85 Free E-Commerce Tools" width="100%" />
+  <img src="assets/readme/hero-banner.svg" alt="SellerKing — All in One Tool For Sellers" width="100%" />
 </a>
 
 <br /><br />
