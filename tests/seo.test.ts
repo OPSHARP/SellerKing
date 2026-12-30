@@ -14,6 +14,7 @@ import {
   toolSoftwareJsonLd,
   websiteJsonLd,
 } from "../src/services/seo/structured-data";
+import { safeJsonResponse } from "../src/services/runtime";
 
 describe("Frontend SEO System", () => {
   const base = "https://sellerking.free.je";
@@ -67,5 +68,16 @@ describe("Frontend SEO System", () => {
     expect((soft.offers as Record<string, string>).price).toBe("0");
     expect((crumb.itemListElement as unknown[]).length).toBe(2);
     expect((faq.mainEntity as unknown[]).length).toBe(1);
+  });
+
+  it("handles non-JSON 404 responses safely on static hosting without throwing", async () => {
+    const html404 = new Response("<!doctype html><html>404</html>", { status: 404 });
+    expect(await safeJsonResponse(html404)).toBeNull();
+
+    const badJson = new Response("not-json", { status: 200 });
+    expect(await safeJsonResponse(badJson)).toBeNull();
+
+    const validJson = new Response(JSON.stringify({ ok: true, count: 85 }), { status: 200 });
+    expect(await safeJsonResponse<{ ok: boolean; count: number }>(validJson)).toEqual({ ok: true, count: 85 });
   });
 });

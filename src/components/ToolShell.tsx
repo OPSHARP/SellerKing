@@ -5,6 +5,7 @@ import { CATEGORIES, findTool, type ToolDef } from "../data/catalog";
 import { useSeo } from "../hooks/useSeo";
 import { canonicalUrl } from "../services/seo";
 import { breadcrumbListJsonLd, toolSoftwareJsonLd } from "../services/seo/structured-data";
+import { isStaticOnlyHost } from "../services/runtime";
 import { ToolIcon } from "./ToolIcon";
 import { HINGLISH_HINTS, NEXT_TOOL_CHAINS, loadSellerProfile } from "../engines/sellerProfile";
 
@@ -49,6 +50,10 @@ export const ToolShell: React.FC<ToolShellProps> = ({ tool, headingOverride, chi
 
   const submitRating = async (value: number) => {
     setStars(value);
+    if (isStaticOnlyHost()) {
+      setRatedInfo(`Thanks for rating ${value}★!`);
+      return;
+    }
     try {
       const res = await fetch("/api/stats/rating", {
         method: "POST",
@@ -206,6 +211,7 @@ export const SampleDataBanner: React.FC<{
 );
 
 export function trackToolCount(slug: string) {
+  if (isStaticOnlyHost()) return;
   fetch("/api/stats/count", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

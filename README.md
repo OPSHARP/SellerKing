@@ -1,99 +1,101 @@
-# SellerKing — 85 Free E-Commerce Seller Tools + Universal Chrome Extension
+<div align="center">
 
-Full-stack **TypeScript + React + Express + InfinityFree PHP** platform offering **85 free browser-first & AI seller tools** (including 4×6 shipping label cropping, GST tax invoicing, GSTR-1 JSON & E-Way Bill generation, payment reconciliation, weight dispute finder, MarketBaaz-grade ASIN Sales Decoder, BSR sales & revenue estimator, 10-country daily Google Trends & Amazon Best Sellers explorer, Brand Machine ZIP & 90-day launch planner) for **Amazon, Flipkart, Meesho, Myntra, JioMart, Shopify & D2C sellers** — paired with a single unified **Manifest V3 Chrome Extension (`v1.3.0`)**.
+<img src="public/og-image.png" alt="SellerKing — 85 Free E-Commerce Seller Tools & Chrome Extension" width="100%" />
 
-- **Zero Login Walls**: Every tool works immediately without registration or daily usage caps.
-- **Browser-First Privacy**: Label PDFs, GST CSVs, bank statements, and product photos process locally inside your browser using `pdf-lib`, `pdfjs-dist`, SheetJS (`xlsx`), Canvas 2D, and SVG barcode generators.
-- **Full Technical SEO Built In**: Dynamic per-route `<title>`, `<meta name="description">`, canonical URLs, Open Graph (`og:image`), Twitter/X cards, schema.org JSON-LD (`Organization`, `WebSite` Sitelinks `SearchAction`, `SoftwareApplication`, `BreadcrumbList`, `FAQPage`), plus auto-generated `sitemap.xml` (all 93 routes) and `robots.txt`.
-- **Single Header "Add to Chrome" + Unified Extension**: One MV3 Chrome Extension ([`extension/`](extension/)) handles Best Sellers/search scanning, product page price/BSR extraction, 10-country daily Google Trends lookup, and 1-click SKU autofill across seller portals.
+# SellerKing — 85 Free E-Commerce Seller Tools OS
 
----
+[![CI Verification](https://github.com/OPSHARP/SellerKing/actions/workflows/ci.yml/badge.svg)](https://github.com/OPSHARP/SellerKing/actions/workflows/ci.yml)
+[![GitHub Pages](https://github.com/OPSHARP/SellerKing/actions/workflows/pages.yml/badge.svg)](https://opsharp.github.io/SellerKing/)
+[![GitHub Release](https://img.shields.io/github/v/release/OPSHARP/SellerKing?include_prereleases&color=f0663b)](https://github.com/OPSHARP/SellerKing/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](LICENSE)
 
-## How to Install the Chrome Extension (20-Second Setup)
+**Free, no-login browser OS for Indian & global marketplace sellers on Amazon, Flipkart, Meesho, Myntra, JioMart & Shopify D2C.**
 
-Because self-hosted / open-source extensions are loaded unpacked (until published on Chrome Web Store with `VITE_CHROME_STORE_URL`):
+### Live Site: [https://opsharp.github.io/SellerKing/](https://opsharp.github.io/SellerKing/)
 
-1. **Download / Get the Extension Folder**:
-   - On the live website, click the **Add to Chrome** button in the top header bar and download [`sellerking-chrome-extension.zip`](public/downloads/sellerking-chrome-extension.zip), **then unzip it** into a permanent folder (e.g. `Documents/sellerking-extension`).
-   - *Or* if you cloned this GitHub repo, directly use the built-in [`extension/`](extension/) folder (no zip extraction needed).
-2. **Open Chrome Extensions Page**:
-   - Visit `chrome://extensions` in Google Chrome (or `edge://extensions` in Microsoft Edge).
-3. **Enable Developer Mode**:
-   - Toggle **Developer mode** ON (top-right switch).
-4. **Load Unpacked**:
-   - Click **Load unpacked** (top-left) and select the folder containing [`manifest.json`](extension/manifest.json).
-5. **Pin & Connect to Your Website URL**:
-   - Click Chrome's Puzzle icon → Pin **SellerKing Copilot**.
-   - Open the popup and check **SellerKing Web App URL** at the bottom — set it to your hosted URL (e.g. `https://sellerking.free.je` or `http://localhost:3000` for local dev).
+[Use Live Web App](https://opsharp.github.io/SellerKing/) · [Download Extension & Deploy Bundles (Releases)](https://github.com/OPSHARP/SellerKing/releases) · [InfinityFree PHP Hosting Guide](INFINITYFREE_DEPLOY.md) · [Docker Image Package](https://github.com/OPSHARP/SellerKing/pkgs/container/sellerking)
 
-> **Note:** On Amazon, Flipkart, or Meesho pages that show login or CAPTCHA prompts, complete sign-in/verification normally in your Chrome tab first and then click **Scan Sales & BSR** or **Autofill**.
+</div>
 
 ---
 
-## Quick Start (Local Development)
+## Key Highlights
+
+- **85 Specialized Tools — Zero Login, Zero Paywall**: Every utility opens immediately with 1-click sample data and exports to `.pdf`, `.xlsx`, `.csv`, `.json`, `.doc`, `.jpg`, `.png`, `.webm`, and `.ics`.
+- **Browser-First Privacy**: Label PDFs, GST tax spreadsheets, bank statements, and product photos stay inside your browser via `pdf-lib`, `pdfjs-dist`, SheetJS (`xlsx`), Canvas 2D, and pure JS SVG barcode encoders.
+- **Full Technical SEO Out of the Box**: Auto-generated 93-URL `sitemap.xml`, `robots.txt`, dynamic canonicals, Open Graph (`public/og-image.png`), Twitter cards, and typed JSON-LD (`Organization`, `WebSite`, `SoftwareApplication`, `BreadcrumbList`, `FAQPage`).
+- **One Unified Chrome Extension (`v1.3.0`)**: Single **Add to Chrome** entry in the top header powers Amazon Best Sellers scanning, product ASIN/BSR extraction, 10-country daily Google Trends lookup, and 1-click listing autofill.
+- **Deploy Anywhere**: Works natively on **GitHub Pages** (static frontend), **InfinityFree** (zero-Node Apache + PHP 8 bundle), **Node.js**, or **Docker (`ghcr.io/opsharp/sellerking`)**.
+
+---
+
+## All 11 Tool Categories (85 Free Tools)
+
+| Category | Highlight Tools |
+|---|---|
+| **Shipping & Logistics (13)** | 4×6 Label Cropper (Meesho/Flipkart/Amazon), Daily Handover Manifest PDF, Dispatch Scan Checker, Packing/Return Video Recorder, 43 Couriers Rate Matrix, Volumetric Calculator, COD WhatsApp Verifier, Export Cost Calc |
+| **Packaging & Carton (4)** | Polybag Size Finder, Carton Box 3D Optimizer, Bubble Wrap Roll Estimator, Packaging Material Guide |
+| **Labels, Tags & Barcodes (6)** | Legal Metrology MRP Tags, Code128 / EAN-13 / QR Sticker Sheet PDF, Serial Warranty Seals, FSSAI Food Label Maker, SKU Matrix Generator, Wash Care Labels |
+| **Marketing & Retention (3)** | Personalized Thank-You Insert Cards, Festival Sale Poster Studio, WhatsApp Order Link & QR Maker |
+| **Customer Support (2)** | Safe-T / SPF / Meesho Escalation Ticket Writer, Official vs. Phishing Domain Checker |
+| **Business Launch & Vault (3)** | Dispatch Hardware Budget Planner, Official `.gov.in` Directory, Entity & GST/Enrolment Docs Checklist |
+| **Profit, Finance & Costing (10)** | ITC-Adjusted Marketplace Profit Calculator, Payment Settlement Reconciler, Return Loss & Ads ACOS Auditor, Courier Weight Dispute Claim Finder, Warehouse Zone Planner, ROAS, Garment Costing, Fabric GSM Yield, China Import Duty & Landed Cost |
+| **Billing, GST & Banking (20)** | GST Tax Invoice PDF + UPI QR, HSN Code Finder, GSTR-1 Table 7/12 & Portal JSON Maker, TDS (`194O` 0.1%) & TCS (`0.5%`) Calculator, DRC-01B Mismatch Checker, Job Work Rule 55 Challan, IFSC Branch Lookup, Bank Statement Analyzer & Tally CSV, Duplicate Payment Detector, PDF Editor/Signer, Stamp & Letterpad Maker |
+| **Compliance & IP (7)** | Mod-36 GSTIN Validator, E-Way Bill Threshold & Bulk JSON Builder, Brand NOC Letter, Trademark Class Finder (Hinglish + 45 Classes), Product Documentary Requirements |
+| **Catalog, Images & AI (9)** | Auto Listing AI Autofill + Chrome Sync, Meesho/Flipkart Bulk `.xlsx` Studio, Listing SEO Analyzer, Meesho Floodfill BG Photo Optimizer, Size Chart & Infographic 1500px Studio, Weight/Dimensions Recorder |
+| **Product Research & Launch OS (8)** | 10-Report ASIN Sales Decoder, Global BSR Sales Estimator, Reverse ASIN Keywords & 249-Byte Backend Packer, Category Share Insights, Indian Cluster Supplier Directory, Brand Machine Kit `.zip`, 90-Day Launch `.ics`, **Country Trending Product Finder** |
+
+---
+
+## Install the Unified Chrome Extension (`v1.3.0`)
+
+1. Grab [`sellerking-chrome-extension-v1.3.0.zip`](https://github.com/OPSHARP/SellerKing/releases) from **Releases** (or click **Add to Chrome** in the top header on the live site) and unzip it — *or* use the [`extension/`](extension/) folder from this repo.
+2. Open `chrome://extensions` in Chrome (or `edge://extensions` in Edge).
+3. Turn ON **Developer mode** (top-right).
+4. Click **Load unpacked** and select the extracted folder containing [`manifest.json`](extension/manifest.json).
+5. Pin **SellerKing Copilot**, open its popup, and verify **SellerKing Web App URL** matches your hosted URL (`https://opsharp.github.io/SellerKing` or your InfinityFree domain).
+
+---
+
+## Prebuilt Releases & Docker Packages
+
+- **GitHub Releases**: Download ready-to-use `sellerking-chrome-extension-v1.3.0.zip` and zero-build `sellerking-infinityfree-dist-v1.3.0.zip` directly from [**Releases**](https://github.com/OPSHARP/SellerKing/releases).
+- **GitHub Container Package (`ghcr.io`)**:
+  ```bash
+  docker pull ghcr.io/opsharp/sellerking:latest
+  docker run -d -p 3000:3000 --name sellerking ghcr.io/opsharp/sellerking:latest
+  ```
+
+---
+
+## Self-Hosting & Development
 
 ```bash
 git clone https://github.com/OPSHARP/SellerKing.git
 cd SellerKing
 npm install
 cp .env.example .env
-npm run dev:server   # Terminal 1: Express API + trends + extension zip on http://localhost:3000
-npm run dev          # Terminal 2: Vite frontend dev server on http://localhost:5173
-```
 
----
+# Run locally
+npm run dev:server   # Express API on http://localhost:3000
+npm run dev          # Vite frontend on http://localhost:5173
 
-## Production Build & InfinityFree Hosting (PHP 8 + Static `dist/`)
-
-See [INFINITYFREE_DEPLOY.md](INFINITYFREE_DEPLOY.md) for the complete upload walkthrough.
-
-```bash
-npm install
-# Set your custom domain for sitemap.xml, robots.txt & canonical tags (optional, defaults to https://sellerking.free.je)
+# Build InfinityFree Apache + PHP 8 bundle (under 10 MB per file)
 VITE_SITE_URL=https://yourdomain.com npm run deploy:infinityfree
 ```
 
-Upload every file inside `dist/` (including `.htaccess`, `sitemap.xml`, `robots.txt`, `og-image.png`, `api/*.php`, and `downloads/`) into InfinityFree's `htdocs/` folder. After deploying, submit `https://yourdomain.com/sitemap.xml` inside **Google Search Console** to index all 85 tool pages quickly.
+All external keys (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GST_VERIFY_API_URL`) are strictly **optional** ([`.env.example`](.env.example)).
 
-### Node.js / Docker Hosting
-
-```bash
-npm run build        # Generates extension zip, sitemap.xml, robots.txt & production dist/
-npm start            # Runs Express server on PORT (default 3000)
-
-# Or via Docker:
-docker build -t sellerking .
-docker run -d -p 3000:3000 --env-file .env --name sellerking sellerking
-```
-
----
-
-## Environment Variables (`.env`)
-
-All external keys are **optional** — SellerKing runs with deterministic fallbacks without requiring paid APIs:
-
-| Variable | Purpose |
-|---|---|
-| `PORT` | HTTP port for Express server (default `3000`) |
-| `VITE_SITE_URL` | Base domain used in `sitemap.xml`, `robots.txt`, and canonical URLs |
-| `VITE_CHROME_STORE_URL` | Optional Chrome Web Store URL after publishing; when unset, top **Add to Chrome** opens the ZIP download & setup modal |
-| `GEMINI_API_KEY` | Enables Gemini AI in Ticket Writer, Listing Analyzer, Reconcile Summary & OCR |
-| `OPENAI_API_KEY` | Optional OpenAI fallback when `GEMINI_API_KEY` is omitted |
-| `ANTHROPIC_API_KEY` | Optional Claude fallback when Gemini/OpenAI are omitted |
-| `GST_VERIFY_API_URL` / `GST_VERIFY_API_KEY` | Optional live GSTN API lookup proxy |
-
----
-
-## Verification Commands
+### Quality & Verification Suite
 
 ```bash
-npm run typecheck           # Strict TypeScript compilation check
-npm test                    # Vitest suite (engines, SEO builders, Chrome extension handlers)
-npm run deploy:infinityfree # Builds ZIP, SEO files, dist/ & checks <10MB InfinityFree limits
+npm run typecheck    # Strict TypeScript check
+npm test             # Vitest unit tests (calculators, GSTIN/compliance, recon, SEO, extension)
+npm run release:pack # Builds extension, InfinityFree PHP dist/, SEO files & ZIP packages
 ```
 
 ---
 
 ## License
 
-Released under the [MIT License](LICENSE).
+MIT License — see [LICENSE](LICENSE).

@@ -8,6 +8,7 @@ import { downloadPdfBytes, toWinAnsiSafe } from "../engines/pdfEngine";
 import { buildGstr1Tables } from "../engines/reconcile";
 import { SAMPLE_GSTR1_ROWS } from "../engines/samples";
 import { loadSellerProfile } from "../engines/sellerProfile";
+import { isStaticOnlyHost, safeJsonResponse } from "../services/runtime";
 import { SampleDataBanner, StepWizard, trackToolCount } from "../components/ToolShell";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
@@ -25,8 +26,26 @@ export const GstVerificationTool: React.FC = () => {
     if (!localCheck.ok) return;
     setBusy(true);
     try {
-      const res = await fetch(`/api/gst-verify/${encodeURIComponent(localCheck.gstin)}`);
-      setLiveData(await res.json());
+      const staticPayload = {
+        ok: true,
+        gstin: localCheck.gstin,
+        syntaxValid: true,
+        stateCode: localCheck.stateCode,
+        stateName: localCheck.stateName,
+        pan: localCheck.pan,
+        liveRegistry: {
+          available: false,
+          status: isStaticOnlyHost() ? "static_host" : "not_configured",
+          message: "Mod-36 checksum, State & PAN verified locally in browser. Connect PHP/Node backend with GST_VERIFY_API_URL for live GSP portal lookups.",
+        },
+      };
+      if (isStaticOnlyHost()) {
+        setLiveData(staticPayload);
+      } else {
+        const res = await fetch(`/api/gst-verify/${encodeURIComponent(localCheck.gstin)}`);
+        const data = await safeJsonResponse<Record<string, unknown>>(res);
+        setLiveData(data || staticPayload);
+      }
       trackToolCount("gst-verification");
     } finally {
       setBusy(false);

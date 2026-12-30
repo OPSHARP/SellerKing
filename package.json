@@ -1,17 +1,39 @@
 {
   "name": "sellerking",
-  "version": "1.0.0",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "description": "SellerKing — 85 Free AI & Browser Seller Tools for Meesho, Flipkart, Amazon & D2C Sellers + Universal Chrome Extension",
+  "homepage": "https://opsharp.github.io/SellerKing/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/OPSHARP/SellerKing.git"
+  },
+  "bugs": {
+    "url": "https://github.com/OPSHARP/SellerKing/issues"
+  },
+  "license": "MIT",
+  "author": "OPSHARP",
+  "keywords": [
+    "ecommerce",
+    "indian-sellers",
+    "amazon",
+    "flipkart",
+    "meesho",
+    "gst",
+    "chrome-extension",
+    "label-cropper"
+  ],
   "scripts": {
     "dev": "vite",
     "dev:server": "tsx watch server/index.ts",
     "build": "node scripts/build-extension-zip.mjs && node scripts/generate-seo-files.mjs && vite build",
     "deploy:infinityfree": "node scripts/build-extension-zip.mjs && node scripts/generate-seo-files.mjs && vite build && node scripts/verify-infinityfree.mjs",
+    "release:pack": "npm run deploy:infinityfree && node scripts/build-release-zips.mjs",
     "start": "tsx server/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "node scripts/e2e-all-tools.mjs"
   },
   "dependencies": {
     "cors": "^2.8.5",

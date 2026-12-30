@@ -23,6 +23,7 @@ import {
   SAMPLE_WEIGHT_ROWS,
 } from "../engines/samples";
 import { SampleDataBanner, trackToolCount } from "../components/ToolShell";
+import { isStaticOnlyHost } from "../services/runtime";
 
 /* =========================================================================
  * 32. PAYMENT RECONCILIATION (w/ COGS + AI Summary)
@@ -56,14 +57,17 @@ export const PaymentReconciliationTool: React.FC = () => {
     if (!parsed) return;
     setAiBusy(true);
     try {
-      const res = await fetch("/api/ai/reconcile-summary", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ language: lang, metrics: parsed.metrics }),
-      });
-      const text = await res.text();
-      const data = (() => { try { return JSON.parse(text); } catch { return null; } })();
-      if (res.ok && data?.headline) {
+      let data: typeof aiResult = null;
+      if (!isStaticOnlyHost()) {
+        const res = await fetch("/api/ai/reconcile-summary", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ language: lang, metrics: parsed.metrics }),
+        });
+        const text = await res.text();
+        data = (() => { try { return res.ok ? JSON.parse(text) : null; } catch { return null; } })();
+      }
+      if (data?.headline) {
         setAiResult(data);
       } else {
         setAiResult({

@@ -1,0 +1,26 @@
+name: Bug Report
+description: Report a calculation, GST/compliance, PDF, or Chrome Extension issue in SellerKing
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: input
+    id: tool
+    attributes:
+      label: Affected Tool Name / Route
+      placeholder: e.g. /tools/gstr1-report-maker or Chrome Extension v1.3.0
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened vs. Expected behavior
+      placeholder: Describe inputs, marketplace (Amazon/Flipkart/Meesho), and exact discrepancy.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      value: |
+        - Deployment: [GitHub Pages / InfinityFree / Local Node / Chrome Extension]
+        - Browser & OS:

@@ -5,6 +5,7 @@ import { CATEGORIES, TOOLS, type ToolGroupId } from "../data/catalog";
 import { SITE_DESCRIPTION, SITE_KEYWORDS, SITE_TITLE_DEFAULT } from "../constants/seo";
 import { useSeo } from "../hooks/useSeo";
 import { faqPageJsonLd, organizationJsonLd, websiteJsonLd } from "../services/seo/structured-data";
+import { isStaticOnlyHost } from "../services/runtime";
 import { ToolIcon } from "../components/ToolIcon";
 
 const HOME_FAQS = [
@@ -52,6 +53,7 @@ export const HomePage: React.FC = () => {
   );
 
   useEffect(() => {
+    if (isStaticOnlyHost()) return;
     fetch("/api/stats")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setTotalUses(Number(d.total) || 0))

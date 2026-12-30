@@ -2,9 +2,20 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
+const siteUrl = (process.env.VITE_SITE_URL || "https://sellerking.free.je").trim().replace(/\/+$/, "");
+
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || "/",
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: "sellerking-html-canonical",
+      transformIndexHtml(html) {
+        return html.replace(/https:\/\/sellerking\.free\.je/g, siteUrl);
+      },
+    },
+  ],
   build: {
     outDir: "dist",
     sourcemap: false,

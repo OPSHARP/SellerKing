@@ -3,6 +3,7 @@ import { Copy, ShieldCheck, ShieldAlert, AlertTriangle, Sparkles } from "lucide-
 import { OFFICIAL_EMAIL_DOMAINS } from "../data/complianceData";
 import { checkFakeEmail } from "../engines/compliance";
 import { trackToolCount } from "../components/ToolShell";
+import { isStaticOnlyHost } from "../services/runtime";
 
 /* =========================================================================
  * 27. AI TICKET WRITER
@@ -28,14 +29,17 @@ export const TicketWriterTool: React.FC = () => {
   const generateTicket = async () => {
     setBusy(true);
     try {
-      const res = await fetch("/api/ai/ticket", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ marketplace: marketplace.toLowerCase(), category, issue: details, orderId }),
-      });
-      const text = await res.text();
-      const data = (() => { try { return JSON.parse(text); } catch { return null; } })();
-      if (!res.ok || !data?.subject) throw new Error("Fallback local ticket");
+      let data: typeof result = null;
+      if (!isStaticOnlyHost()) {
+        const res = await fetch("/api/ai/ticket", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ marketplace: marketplace.toLowerCase(), category, issue: details, orderId }),
+        });
+        const text = await res.text();
+        data = (() => { try { return res.ok ? JSON.parse(text) : null; } catch { return null; } })();
+      }
+      if (!data?.subject) throw new Error("Fallback local ticket");
       setResult(data);
       trackToolCount("ticket-writer");
     } catch {

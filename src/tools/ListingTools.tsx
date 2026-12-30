@@ -12,6 +12,7 @@ import { downloadBlob, exportSheetsToXlsx, readSpreadsheetFile } from "../engine
 import { downloadPdfBytes, toWinAnsiSafe } from "../engines/pdfEngine";
 import { generateSampleProductImageFile } from "../engines/samples";
 import { SampleDataBanner, trackToolCount } from "../components/ToolShell";
+import { isStaticOnlyHost } from "../services/runtime";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
 function askExtension(payload: Record<string, unknown>, timeoutMs = 1500): Promise<Record<string, unknown> | null> {
@@ -322,19 +323,22 @@ export const ListingAnalyzerTool: React.FC = () => {
   const runAiRewrite = async () => {
     setBusy(true);
     try {
-      const res = await fetch("/api/ai/listing", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          market: marketplace.toLowerCase(),
-          title,
-          bullets: bullets.split("\n").filter(Boolean),
-          description,
-        }),
-      });
-      const text = await res.text();
-      const parsed = (() => { try { return JSON.parse(text); } catch { return null; } })();
-      if (res.ok && parsed) {
+      let parsed: typeof aiResult = null;
+      if (!isStaticOnlyHost()) {
+        const res = await fetch("/api/ai/listing", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            market: marketplace.toLowerCase(),
+            title,
+            bullets: bullets.split("\n").filter(Boolean),
+            description,
+          }),
+        });
+        const text = await res.text();
+        parsed = (() => { try { return res.ok ? JSON.parse(text) : null; } catch { return null; } })();
+      }
+      if (parsed) {
         setAiResult(parsed);
       } else {
         setAiResult({

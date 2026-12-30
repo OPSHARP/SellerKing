@@ -13,6 +13,7 @@ import {
 import { loadSellerProfile, saveSellerProfile } from "../engines/sellerProfile";
 import { SAMPLE_RECON_ROWS, generateSampleLabelPdfFile, generateSampleProductImageFile } from "../engines/samples";
 import { SampleDataBanner, trackToolCount } from "../components/ToolShell";
+import { isStaticOnlyHost, safeJsonResponse } from "../services/runtime";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 
 /* =========================================================================
@@ -241,6 +242,10 @@ export const ImageToPdfTool: React.FC = () => {
 
   const runAiOcr = async () => {
     if (!files.length) return;
+    if (isStaticOnlyHost()) {
+      setOcrText("AI OCR requires a PHP/Node SellerKing server with GEMINI_API_KEY configured. High-contrast Image-to-PDF conversion works 100% locally above!");
+      return;
+    }
     setBusy(true);
     try {
       const reader = new FileReader();
@@ -253,8 +258,8 @@ export const ImageToPdfTool: React.FC = () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ imageBase64: base64, mimeType: files[0].type || "image/png", task: "notes" }),
       });
-      const data = await resp.json();
-      setOcrText(data.aiAvailable ? JSON.stringify(data.data, null, 2) : data.message || "OCR completed.");
+      const data = await safeJsonResponse<{ aiAvailable?: boolean; data?: unknown; message?: string }>(resp);
+      setOcrText(data ? (data.aiAvailable ? JSON.stringify(data.data, null, 2) : data.message || "OCR completed.") : "OCR endpoint unavailable; use Image-to-PDF local conversion above.");
     } finally {
       setBusy(false);
     }

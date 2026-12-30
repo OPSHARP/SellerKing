@@ -5,6 +5,7 @@ import { exportSheetsToXlsx, downloadTextFile, readSpreadsheetFile, toCsvString 
 import { analyzeBankStatementRows, detectDuplicates, parseFlexibleDateMs } from "../engines/reconcile";
 import { SAMPLE_BANK_ROWS } from "../engines/samples";
 import { SampleDataBanner, trackToolCount } from "../components/ToolShell";
+import { isStaticOnlyHost } from "../services/runtime";
 
 /* =========================================================================
  * 53. IFSC CODE & BANK BRANCH FINDER
@@ -21,20 +22,25 @@ export const IfscCodeFinderTool: React.FC = () => {
     setBusy(true);
     setErr("");
     try {
-      const res = await fetch(`/api/ifsc/${encodeURIComponent(code)}`);
-      const text = await res.text();
-      const json = (() => {
-        try { return JSON.parse(text); } catch { return null; }
-      })();
-      if (res.ok && json && !json.fallbackBrowser && json.ok !== false) {
-        setData(json.data || json);
-      } else if (json && !json.fallbackBrowser && res.status === 404) {
-        setErr(json.error || "IFSC not found");
+      let json: Record<string, unknown> | null = null;
+      let resOk = false;
+      let status404 = false;
+      if (!isStaticOnlyHost()) {
+        const res = await fetch(`/api/ifsc/${encodeURIComponent(code)}`);
+        resOk = res.ok;
+        status404 = res.status === 404;
+        const text = await res.text();
+        try { json = JSON.parse(text); } catch { json = null; }
+      }
+      if (resOk && json && !json.fallbackBrowser && json.ok !== false) {
+        setData((json.data as Record<string, string | boolean>) || (json as Record<string, string | boolean>));
+      } else if (json && !json.fallbackBrowser && status404) {
+        setErr(String(json.error || "IFSC not found"));
       } else {
-        // Direct CORS fallback (supports InfinityFree free tier where PHP outbound cURL may be restricted)
+        // Direct CORS fallback (supports InfinityFree free tier & static GitHub Pages)
         const direct = await fetch(`https://ifsc.razorpay.com/${encodeURIComponent(code)}`);
         if (!direct.ok) {
-          setErr(json?.error || `IFSC ${code} not found`);
+          setErr(String(json?.error || `IFSC ${code} not found`));
         } else {
           setData(await direct.json());
         }

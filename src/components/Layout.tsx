@@ -6,6 +6,7 @@ import { ToolIcon } from "./ToolIcon";
 import { ChromeExtModal } from "./ChromeExtModal";
 import { SellerVaultModal } from "./SellerVaultModal";
 import { loadSellerProfile, saveSellerProfile } from "../engines/sellerProfile";
+import { isStaticOnlyHost } from "../services/runtime";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -28,12 +29,14 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    fetch("/api/health")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d?.chromeStoreUrl) setChromeStoreUrl(d.chromeStoreUrl);
-      })
-      .catch(() => {});
+    if (!isStaticOnlyHost()) {
+      fetch("/api/health")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.chromeStoreUrl) setChromeStoreUrl(d.chromeStoreUrl);
+        })
+        .catch(() => {});
+    }
 
     const onBip = (e: Event) => {
       e.preventDefault();

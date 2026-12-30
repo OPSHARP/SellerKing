@@ -1,0 +1,12 @@
+name: Feature or Marketplace Request
+description: Request a new seller utility, marketplace schema, or portal selector
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Tool or Enhancement Idea
+      placeholder: Which marketplace (Amazon, Flipkart, Meesho, Myntra, Shopify) or compliance rule would you like supported?
+    validations:
+      required: true

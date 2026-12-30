@@ -16,6 +16,7 @@ import { loadImageElement, canvasToBlob } from "../engines/canvasGraphics";
 import { downloadBlob, downloadTextFile, exportSheetsToXlsx, toCsvString } from "../engines/csvXlsx";
 import { downloadPdfBytes, toWinAnsiSafe } from "../engines/pdfEngine";
 import { saveSellerProfile } from "../engines/sellerProfile";
+import { isStaticOnlyHost } from "../services/runtime";
 import { trackToolCount } from "../components/ToolShell";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
@@ -818,14 +819,18 @@ export const CountryTrendingFinderTool: React.FC = () => {
       setUpdatedAt(new Date().toISOString());
     };
     try {
-      const res = await fetch(`/api/trends?geo=${encodeURIComponent(targetGeo)}`);
-      if (res.ok) {
-        const data = await res.json();
-        setItems(Array.isArray(data.items) ? data.items : []);
-        setFeedSource(String(data.source || "google-trends-live-rss"));
-        setUpdatedAt(String(data.updatedAt || new Date().toISOString()));
-      } else {
+      if (isStaticOnlyHost()) {
         applyStaticFallback();
+      } else {
+        const res = await fetch(`/api/trends?geo=${encodeURIComponent(targetGeo)}`);
+        if (res.ok) {
+          const data = await res.json();
+          setItems(Array.isArray(data.items) ? data.items : []);
+          setFeedSource(String(data.source || "google-trends-live-rss"));
+          setUpdatedAt(String(data.updatedAt || new Date().toISOString()));
+        } else {
+          applyStaticFallback();
+        }
       }
       trackToolCount("country-trending-product-finder");
     } catch {
