@@ -13,6 +13,17 @@ $COUNTRY_META = [
   'SG' => ['name' => 'Singapore', 'amazon' => 'amazon.sg', 'currency' => 'S$'],
   'SA' => ['name' => 'Saudi Arabia', 'amazon' => 'amazon.sa', 'currency' => 'SAR'],
   'JP' => ['name' => 'Japan', 'amazon' => 'amazon.co.jp', 'currency' => '¥'],
+  'FR' => ['name' => 'France', 'amazon' => 'amazon.fr', 'currency' => '€'],
+  'IT' => ['name' => 'Italy', 'amazon' => 'amazon.it', 'currency' => '€'],
+  'ES' => ['name' => 'Spain', 'amazon' => 'amazon.es', 'currency' => '€'],
+  'NL' => ['name' => 'Netherlands', 'amazon' => 'amazon.nl', 'currency' => '€'],
+  'SE' => ['name' => 'Sweden', 'amazon' => 'amazon.se', 'currency' => 'kr'],
+  'PL' => ['name' => 'Poland', 'amazon' => 'amazon.pl', 'currency' => 'zł'],
+  'BE' => ['name' => 'Belgium', 'amazon' => 'amazon.com.be', 'currency' => '€'],
+  'TR' => ['name' => 'Turkey', 'amazon' => 'amazon.com.tr', 'currency' => '₺'],
+  'BR' => ['name' => 'Brazil', 'amazon' => 'amazon.com.br', 'currency' => 'R$'],
+  'MX' => ['name' => 'Mexico', 'amazon' => 'amazon.com.mx', 'currency' => 'MX$'],
+  'EG' => ['name' => 'Egypt', 'amazon' => 'amazon.eg', 'currency' => 'E£'],
 ];
 
 $FALLBACK_ITEMS = [
@@ -28,9 +39,9 @@ $FALLBACK_ITEMS = [
   'JP' => ['Foldable Eco Grocery Tote', 'Ultrasonic Eyeglass Cleaner', 'Slim RFID Aluminum Cardholder', 'Portable Umbrella Holder', 'Silicone Rice Cooker Spatula', 'Compact Desk Humidifier'],
 ];
 
-$geo = strtoupper(preg_replace('/[^A-Z]/', '', (string)($_GET['geo'] ?? 'IN')));
-if (!isset($COUNTRY_META[$geo])) $geo = 'IN';
-$meta = $COUNTRY_META[$geo];
+$geo = substr(strtoupper(preg_replace('/[^A-Z]/', '', (string)($_GET['geo'] ?? 'IN'))), 0, 2);
+if (strlen($geo) !== 2) $geo = 'IN';
+$meta = $COUNTRY_META[$geo] ?? ['name' => $geo, 'amazon' => 'amazon.com', 'currency' => '$'];
 
 $shoppingPattern = '/\b(phone|iphone|samsung|pixel|xiaomi|redmi|watch|shoes|sneaker|kurti|saree|shirt|dress|bag|laptop|earbud|headphone|speaker|blender|mixer|lamp|bottle|ac|air conditioner|cooler|heater|fan|sale|deal|discount|offer|festival|gold|perfume|gift|toy|camera|printer|cover|trimmer)\b/i';
 

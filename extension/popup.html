@@ -18,6 +18,10 @@
     .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; max-height: 92px; overflow-y: auto; }
     .chip { background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 99px; padding: 3px 8px; font-size: 11px; font-weight: 600; cursor: pointer; color: #0f172a; text-decoration: none; }
     .chip:hover { border-color: #f0663b; background: #fff5f0; }
+    .row-hdr { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .help-dot { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 99px; border: 1px solid #cbd5e1; background: #fff; color: #475569; font-size: 10px; font-weight: 800; cursor: pointer; padding: 0; flex-shrink: 0; }
+    .help-dot:hover, .help-dot.active { border-color: #f0663b; background: #fff5f0; color: #c8471e; }
+    #helpPop { display: none; position: fixed; left: 12px; right: 12px; z-index: 9999; background: #0f172a; color: #fff; border-radius: 10px; padding: 9px 11px; font-size: 11px; line-height: 1.45; box-shadow: 0 10px 25px rgba(15,23,42,0.28); }
   </style>
 </head>
 <body>
@@ -27,7 +31,10 @@
   </div>
 
   <div class="card">
-    <div class="muted">1. Live Page Scanner (Amazon Bestsellers / Search / Flipkart / Meesho)</div>
+    <div class="row-hdr">
+      <div class="muted">1. Live Page Scanner (Amazon Bestsellers / Search / Flipkart / Meesho)</div>
+      <button type="button" class="help-dot" data-help="Reads product titles, prices, ratings, and monthly unit/revenue estimates from the open Amazon, Flipkart, or Meesho tab and exports CSV or opens Sales Decoder." aria-label="What Live Page Scanner does">?</button>
+    </div>
     <div id="tabTitle" style="font-size:12px;font-weight:700;margin-top:2px;word-break:break-word;">Detecting page...</div>
     <div style="display:flex;gap:6px;">
       <button id="btnScanPage" class="btn btn-primary" style="flex:1;">Scan Sales &amp; BSR</button>
@@ -38,7 +45,10 @@
   </div>
 
   <div class="card">
-    <div class="muted">2. Country Live Daily Trends &amp; Amazon Best Sellers (Zero API Key)</div>
+    <div class="row-hdr">
+      <div class="muted">2. Country Live Daily Trends &amp; Amazon Best Sellers (Zero API Key)</div>
+      <button type="button" class="help-dot" data-help="Fetches today's Google Trends shopping queries for 10 countries without paid APIs and opens country-specific Amazon Best Sellers in 1 click." aria-label="What Country Live Daily Trends does">?</button>
+    </div>
     <div style="display:flex;gap:6px;margin-top:4px;">
       <select id="trendGeo" style="flex:1;margin-top:0;">
         <option value="IN">India (amazon.in)</option>
@@ -63,14 +73,20 @@
   </div>
 
   <div class="card">
-    <label class="muted" for="tplSelect">3. 1-Click Autofill Saved SKU Template</label>
+    <div class="row-hdr">
+      <label class="muted" for="tplSelect">3. 1-Click Autofill Saved SKU Template</label>
+      <button type="button" class="help-dot" data-help="Fills your saved SKU title, brand, MRP, selling price, HSN, GST %, weight & keywords automatically into Seller Central, Flipkart, Meesho, or Shopify listing forms." aria-label="What 1-Click Autofill does">?</button>
+    </div>
     <select id="tplSelect"><option value="">Loading templates...</option></select>
     <button id="btnAutofill" class="btn btn-accent">Autofill Active Seller Form</button>
     <div id="status"></div>
   </div>
 
   <div class="card">
-    <label class="muted" for="appUrl">SellerKing Web App URL</label>
+    <div class="row-hdr">
+      <label class="muted" for="appUrl">SellerKing Web App URL</label>
+      <button type="button" id="quickToolHelp" class="help-dot" data-help="Opens all 85 browser-first shipping, GST, profit, catalog & product research tools in SellerKing." aria-label="What selected SellerKing tool does">?</button>
+    </div>
     <input id="appUrl" type="url" />
     <div style="display:flex;gap:6px;margin-top:4px;">
       <select id="quickTool" style="flex:1;margin-top:0;">
@@ -85,6 +101,7 @@
       <button id="btnOpenApp" class="btn btn-primary" style="width:auto;margin-top:0;padding:6px 12px;">Go</button>
     </div>
   </div>
+  <div id="helpPop" role="tooltip"></div>
   <script src="popup.js"></script>
 </body>
 </html>

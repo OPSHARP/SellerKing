@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, ArrowRight, ShieldCheck, Star, Sparkles, LockOpen } from "lucide-react";
 import { CATEGORIES, findTool, type ToolDef } from "../data/catalog";
@@ -7,7 +7,9 @@ import { canonicalUrl } from "../services/seo";
 import { breadcrumbListJsonLd, toolSoftwareJsonLd } from "../services/seo/structured-data";
 import { isStaticOnlyHost } from "../services/runtime";
 import { ToolIcon } from "./ToolIcon";
-import { HINGLISH_HINTS, NEXT_TOOL_CHAINS, loadSellerProfile } from "../engines/sellerProfile";
+import { ToolInfoTip } from "./ToolInfoTip";
+import { HINGLISH_HINTS, NEXT_TOOL_CHAINS } from "../engines/sellerProfile";
+import { UI_COPY, useLangMode } from "../i18n/translations";
 
 interface ToolShellProps {
   tool: ToolDef;
@@ -18,7 +20,8 @@ interface ToolShellProps {
 export const ToolShell: React.FC<ToolShellProps> = ({ tool, headingOverride, children }) => {
   const [stars, setStars] = useState(0);
   const [ratedInfo, setRatedInfo] = useState<string>("");
-  const [langMode, setLangMode] = useState<"en" | "hinglish">(() => loadSellerProfile().langMode);
+  const [langMode] = useLangMode();
+  const tCopy = UI_COPY[langMode];
 
   const pageTitle = headingOverride || tool.name;
   const groupInfo = CATEGORIES.find((c) => c.id === tool.group);
@@ -39,12 +42,6 @@ export const ToolShell: React.FC<ToolShellProps> = ({ tool, headingOverride, chi
       ]),
     ],
   );
-
-  useEffect(() => {
-    const onSync = () => setLangMode(loadSellerProfile().langMode);
-    window.addEventListener("sellerking-profile-updated", onSync);
-    return () => window.removeEventListener("sellerking-profile-updated", onSync);
-  }, []);
 
   const chains = NEXT_TOOL_CHAINS[tool.slug] || [];
 
@@ -73,15 +70,15 @@ export const ToolShell: React.FC<ToolShellProps> = ({ tool, headingOverride, chi
     <div className="mx-auto max-w-7xl px-4 py-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs">
         <Link to="/" className="inline-flex items-center gap-1.5 font-bold text-slate-600 hover:text-accent-dark">
-          <ArrowLeft className="h-3.5 w-3.5" /> All 85 Tools
+          <ArrowLeft className="h-3.5 w-3.5" /> {tCopy.toolAllBack}
         </Link>
         <div className="flex flex-wrap items-center gap-2">
           <span className="chip bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200">
-            <LockOpen className="h-3 w-3" /> Free · No Login Required
+            <LockOpen className="h-3 w-3" /> {tCopy.toolFreeOpen}
           </span>
           <span className="chip bg-slate-100 text-slate-700 ring-1 ring-slate-200">
             <ShieldCheck className="h-3 w-3 text-emerald-600" />
-            {tool.usesServerApi ? "Server API + Browser Hybrid" : "100% In-Browser Processing"}
+            {tool.usesServerApi ? tCopy.tooltipHybrid : tCopy.tooltipBrowserOnly}
           </span>
         </div>
       </div>
@@ -89,10 +86,18 @@ export const ToolShell: React.FC<ToolShellProps> = ({ tool, headingOverride, chi
       <div className="mb-6 flex flex-col gap-4 rounded-3xl border border-line bg-white p-5 shadow-xs sm:flex-row sm:items-center">
         <ToolIcon slug={tool.slug} group={tool.group} sizeClass="h-16 w-16" />
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-black tracking-tight text-brand sm:text-3xl">
-            {headingOverride || tool.name}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-black tracking-tight text-brand sm:text-3xl">
+              {headingOverride || tool.name}
+            </h1>
+            <ToolInfoTip tool={tool} size="sm" />
+          </div>
           <p className="mt-1 text-sm text-muted">{tool.description}</p>
+          {langMode === "hinglish" && HINGLISH_HINTS[tool.group] && (
+            <div className="mt-2.5 rounded-xl border border-accent/40 bg-cream px-3 py-2 text-xs font-semibold text-accent-dark">
+              {HINGLISH_HINTS[tool.group]}
+            </div>
+          )}
           <div className="mt-2.5 flex flex-wrap gap-1.5">
             {tool.tags.map((tag) => (
               <span key={tag} className="chip bg-soft text-slate-700">
@@ -105,16 +110,10 @@ export const ToolShell: React.FC<ToolShellProps> = ({ tool, headingOverride, chi
 
       <div className="space-y-6">{children}</div>
 
-      {langMode === "hinglish" && HINGLISH_HINTS[tool.group] && (
-        <div className="mt-6 rounded-2xl border border-accent/40 bg-cream px-4 py-3 text-xs font-semibold text-brand">
-          {HINGLISH_HINTS[tool.group]}
-        </div>
-      )}
-
       {chains.length > 0 && (
         <div className="mt-8 rounded-2xl border border-line bg-white p-4">
           <div className="mb-2.5 text-xs font-extrabold uppercase tracking-wide text-muted">
-            {langMode === "hinglish" ? "Agle Useful Steps (Workflow Chain)" : "Recommended Next Workflow Steps"}
+            {tCopy.toolWorkflowHeading}
           </div>
           <div className="grid gap-2.5 sm:grid-cols-3">
             {chains.map((ch) => {
@@ -122,17 +121,24 @@ export const ToolShell: React.FC<ToolShellProps> = ({ tool, headingOverride, chi
               if (!found) return null;
               const target = found.tool;
               return (
-                <Link
+                <div
                   key={ch.slug}
-                  to={`/tools/${ch.slug}`}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-line bg-soft/60 px-3 py-2.5 text-xs transition hover:border-accent hover:bg-cream/50"
+                  className="relative flex items-center justify-between gap-2 rounded-xl border border-line bg-soft/60 px-3 py-2.5 text-xs transition hover:border-accent hover:bg-cream/50"
                 >
-                  <div className="min-w-0">
-                    <div className="truncate font-extrabold text-brand">{target.short}</div>
+                  <div className="min-w-0 flex-1">
+                    <Link
+                      to={`/tools/${ch.slug}`}
+                      className="block truncate font-extrabold text-brand after:absolute after:inset-0 focus:outline-none"
+                    >
+                      {target.short}
+                    </Link>
                     <div className="truncate text-[11px] text-muted">{ch.why}</div>
                   </div>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-accent-dark" />
-                </Link>
+                  <div className="relative z-20 flex shrink-0 items-center gap-1.5">
+                    <ToolInfoTip tool={target} size="xs" />
+                    <ArrowRight className="h-4 w-4 text-accent-dark" />
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -141,7 +147,7 @@ export const ToolShell: React.FC<ToolShellProps> = ({ tool, headingOverride, chi
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-white p-4 text-sm">
         <div className="flex items-center gap-2 font-bold text-slate-700">
-          <Sparkles className="h-4 w-4 text-accent" /> Rate {tool.short}
+          <Sparkles className="h-4 w-4 text-accent" /> {tCopy.toolRatePrefix} {tool.short}
         </div>
         <div className="flex items-center gap-1">
           {[1, 2, 3, 4, 5].map((n) => (

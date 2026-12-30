@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Chrome, Download, CheckCircle2, X, ExternalLink, Sparkles } from "lucide-react";
+import { UI_COPY, useLangMode } from "../i18n/translations";
 
 interface ChromeExtModalProps {
   open: boolean;
@@ -9,6 +10,8 @@ interface ChromeExtModalProps {
 
 export const ChromeExtModal: React.FC<ChromeExtModalProps> = ({ open, onClose, chromeStoreUrl }) => {
   const [extConnected, setExtConnected] = useState(false);
+  const [langMode] = useLangMode();
+  const tCopy = UI_COPY[langMode];
 
   useEffect(() => {
     if (!open) return;
@@ -48,10 +51,10 @@ export const ChromeExtModal: React.FC<ChromeExtModalProps> = ({ open, onClose, c
           </div>
           <div>
             <h2 id="ext-modal-title" className="text-xl font-extrabold text-brand">
-              Add SellerKing Extension to Chrome
+              {tCopy.extModalTitle}
             </h2>
             <p className="text-xs font-medium text-muted">
-              Universal MV3 Copilot · Amazon, Flipkart, Meesho, Myntra, Shopify & WooCommerce
+              {tCopy.extModalSub}
             </p>
           </div>
         </div>
@@ -93,7 +96,7 @@ export const ChromeExtModal: React.FC<ChromeExtModalProps> = ({ open, onClose, c
                 download="sellerking-chrome-extension.zip"
                 className="btn btn-accent mt-3 w-full py-2.5"
               >
-                <Download className="h-4 w-4" /> Download Extension (.zip)
+                <Download className="h-4 w-4" /> {tCopy.extDownloadBtn}
               </a>
             </div>
 

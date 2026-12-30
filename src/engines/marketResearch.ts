@@ -1,4 +1,5 @@
 import { round2 } from "./calculators";
+import { TOP_ECOM_COUNTRIES, type CountryMarketplaceMeta } from "./country";
 
 export interface CategoryCurve {
   id: string;
@@ -124,6 +125,17 @@ const MARKET_MULTIPLIER: Record<string, { label: string; currency: string; mult:
   "amazon.sg": { label: "Amazon.sg (Singapore)", currency: "S$", mult: 0.28, fxInr: 63 },
   "amazon.sa": { label: "Amazon.sa (Saudi)", currency: "SAR", mult: 0.36, fxInr: 22.8 },
   "amazon.co.jp": { label: "Amazon.co.jp (Japan)", currency: "¥", mult: 1.4, fxInr: 0.56 },
+  "amazon.fr": { label: "Amazon.fr (France)", currency: "€", mult: 0.92, fxInr: 92.5 },
+  "amazon.it": { label: "Amazon.it (Italy)", currency: "€", mult: 0.84, fxInr: 92.5 },
+  "amazon.es": { label: "Amazon.es (Spain)", currency: "€", mult: 0.78, fxInr: 92.5 },
+  "amazon.nl": { label: "Amazon.nl (Netherlands)", currency: "€", mult: 0.38, fxInr: 92.5 },
+  "amazon.se": { label: "Amazon.se (Sweden)", currency: "kr", mult: 0.26, fxInr: 8.1 },
+  "amazon.pl": { label: "Amazon.pl (Poland)", currency: "zł", mult: 0.34, fxInr: 21.5 },
+  "amazon.com.be": { label: "Amazon.com.be (Belgium)", currency: "€", mult: 0.25, fxInr: 92.5 },
+  "amazon.com.tr": { label: "Amazon.com.tr (Turkey)", currency: "₺", mult: 0.48, fxInr: 2.5 },
+  "amazon.com.br": { label: "Amazon.com.br (Brazil)", currency: "R$", mult: 0.82, fxInr: 15.2 },
+  "amazon.com.mx": { label: "Amazon.com.mx (Mexico)", currency: "MX$", mult: 0.74, fxInr: 4.3 },
+  "amazon.eg": { label: "Amazon.eg (Egypt)", currency: "E£", mult: 0.29, fxInr: 1.75 },
   flipkart: { label: "Flipkart India", currency: "₹", mult: 0.85, fxInr: 1 },
   meesho: { label: "Meesho India", currency: "₹", mult: 1.1, fxInr: 1 },
 };
@@ -423,36 +435,6 @@ export function build90DayLaunchPlan(brandName: string, focus: "amazon" | "meesh
   return { phases, days };
 }
 
-export interface TrendCountryConfig {
-  geo: string;
-  name: string;
-  marketplaceId: string;
-  amazonDomain: string;
-  bestSellersUrl: string;
-  moversUrl: string;
-  extraPortals?: Array<{ label: string; url: string }>;
-}
+export type TrendCountryConfig = CountryMarketplaceMeta;
 
-export const TREND_COUNTRIES: TrendCountryConfig[] = [
-  {
-    geo: "IN",
-    name: "India",
-    marketplaceId: "amazon.in",
-    amazonDomain: "amazon.in",
-    bestSellersUrl: "https://www.amazon.in/gp/bestsellers",
-    moversUrl: "https://www.amazon.in/gp/movers-and-shakers",
-    extraPortals: [
-      { label: "Flipkart Top Selling", url: "https://www.flipkart.com/search?q=bestseller+trending&sort=popularity" },
-      { label: "Meesho Popular Finds", url: "https://www.meesho.com/search?q=trending" },
-    ],
-  },
-  { geo: "US", name: "United States", marketplaceId: "amazon.com", amazonDomain: "amazon.com", bestSellersUrl: "https://www.amazon.com/gp/bestsellers", moversUrl: "https://www.amazon.com/gp/movers-and-shakers" },
-  { geo: "GB", name: "United Kingdom", marketplaceId: "amazon.co.uk", amazonDomain: "amazon.co.uk", bestSellersUrl: "https://www.amazon.co.uk/gp/bestsellers", moversUrl: "https://www.amazon.co.uk/gp/movers-and-shakers" },
-  { geo: "AE", name: "UAE (Dubai)", marketplaceId: "amazon.ae", amazonDomain: "amazon.ae", bestSellersUrl: "https://www.amazon.ae/gp/bestsellers", moversUrl: "https://www.amazon.ae/gp/movers-and-shakers" },
-  { geo: "DE", name: "Germany", marketplaceId: "amazon.de", amazonDomain: "amazon.de", bestSellersUrl: "https://www.amazon.de/gp/bestsellers", moversUrl: "https://www.amazon.de/gp/movers-and-shakers" },
-  { geo: "CA", name: "Canada", marketplaceId: "amazon.ca", amazonDomain: "amazon.ca", bestSellersUrl: "https://www.amazon.ca/gp/bestsellers", moversUrl: "https://www.amazon.ca/gp/movers-and-shakers" },
-  { geo: "AU", name: "Australia", marketplaceId: "amazon.com.au", amazonDomain: "amazon.com.au", bestSellersUrl: "https://www.amazon.com.au/gp/bestsellers", moversUrl: "https://www.amazon.com.au/gp/movers-and-shakers" },
-  { geo: "SG", name: "Singapore", marketplaceId: "amazon.sg", amazonDomain: "amazon.sg", bestSellersUrl: "https://www.amazon.sg/gp/bestsellers", moversUrl: "https://www.amazon.sg/gp/movers-and-shakers" },
-  { geo: "SA", name: "Saudi Arabia", marketplaceId: "amazon.sa", amazonDomain: "amazon.sa", bestSellersUrl: "https://www.amazon.sa/gp/bestsellers", moversUrl: "https://www.amazon.sa/gp/movers-and-shakers" },
-  { geo: "JP", name: "Japan", marketplaceId: "amazon.co.jp", amazonDomain: "amazon.co.jp", bestSellersUrl: "https://www.amazon.co.jp/gp/bestsellers", moversUrl: "https://www.amazon.co.jp/gp/movers-and-shakers" },
-];
+export const TREND_COUNTRIES: TrendCountryConfig[] = TOP_ECOM_COUNTRIES;

@@ -25,7 +25,34 @@ const COUNTRY_META: Record<string, TrendCountryMeta> = {
   SG: { name: "Singapore", amazon: "amazon.sg", currency: "S$" },
   SA: { name: "Saudi Arabia", amazon: "amazon.sa", currency: "SAR" },
   JP: { name: "Japan", amazon: "amazon.co.jp", currency: "¥" },
+  FR: { name: "France", amazon: "amazon.fr", currency: "€" },
+  IT: { name: "Italy", amazon: "amazon.it", currency: "€" },
+  ES: { name: "Spain", amazon: "amazon.es", currency: "€" },
+  NL: { name: "Netherlands", amazon: "amazon.nl", currency: "€" },
+  SE: { name: "Sweden", amazon: "amazon.se", currency: "kr" },
+  PL: { name: "Poland", amazon: "amazon.pl", currency: "zł" },
+  BE: { name: "Belgium", amazon: "amazon.com.be", currency: "€" },
+  TR: { name: "Turkey", amazon: "amazon.com.tr", currency: "₺" },
+  BR: { name: "Brazil", amazon: "amazon.com.br", currency: "R$" },
+  MX: { name: "Mexico", amazon: "amazon.com.mx", currency: "MX$" },
+  EG: { name: "Egypt", amazon: "amazon.eg", currency: "E£" },
 };
+
+const REGION_DISPLAY =
+  typeof Intl !== "undefined" && typeof Intl.DisplayNames === "function"
+    ? new Intl.DisplayNames(["en"], { type: "region" })
+    : null;
+
+function resolveCountryMeta(code: string): TrendCountryMeta {
+  if (COUNTRY_META[code]) return COUNTRY_META[code];
+  let name = code;
+  try {
+    name = REGION_DISPLAY?.of(code) || code;
+  } catch {
+    name = code;
+  }
+  return { name, amazon: "amazon.com", currency: "$" };
+}
 
 const FALLBACK_ITEMS: Record<string, string[]> = {
   IN: ["Cotton Straight Kurti Set", "Stainless Steel Masala Box", "Portable USB Juicer Blender", "MagSafe Fast Wireless Charger", "Vacuum Compression Storage Bags", "LED Desk Organizer Lamp"],
@@ -57,9 +84,10 @@ function decodeXml(s: string): string {
 export async function fetchCountryTrends(rawGeo: string) {
   const geo = String(rawGeo || "IN")
     .toUpperCase()
-    .replace(/[^A-Z]/g, "");
-  const code = COUNTRY_META[geo] ? geo : "IN";
-  const meta = COUNTRY_META[code];
+    .replace(/[^A-Z]/g, "")
+    .slice(0, 2);
+  const code = geo.length === 2 ? geo : "IN";
+  const meta = resolveCountryMeta(code);
 
   const makeLinks = (title: string) => ({
     amazonSearchUrl: `https://www.${meta.amazon}/s?k=${encodeURIComponent(title)}`,

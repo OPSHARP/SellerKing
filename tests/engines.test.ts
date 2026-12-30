@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { CATEGORIES, TOOL_ALIASES, TOOLS, findTool } from "../src/data/catalog";
 import { TOOL_ICON_SPECS } from "../src/components/ToolIcon";
+import { ALL_COUNTRIES, ALL_ISO_CODES, detectAutoCountryGeo, getCountryMeta } from "../src/engines/country";
+import { CATEGORY_HINGLISH, UI_COPY } from "../src/i18n/translations";
 import { formatCameraError, isCameraContextSupported, pickSupportedVideoMime } from "../src/engines/camera";
 import {
   calcBoxSize,
@@ -445,5 +447,29 @@ describe("Pro-Seller Audit Bug Regressions", () => {
     expect(formatCameraError(Object.assign(new Error("in use"), { name: "NotReadableError" })).code).toBe("busy");
     expect(isCameraContextSupported().ok).toBe(false); // Node environment lacks window
     expect(["webm", "mp4"]).toContain(pickSupportedVideoMime().ext);
+  });
+
+  it("resolves all global countries, currencies, auto-detection, and bilingual EN/Hinglish dictionaries", () => {
+    expect(ALL_COUNTRIES).toHaveLength(ALL_ISO_CODES.length);
+    expect(ALL_COUNTRIES.length).toBeGreaterThanOrEqual(195);
+    expect(getCountryMeta("IN").amazonDomain).toBe("amazon.in");
+    expect(getCountryMeta("FR").amazonDomain).toBe("amazon.fr");
+    expect(getCountryMeta("FR").currency).toBe("€");
+    expect(getCountryMeta("BR").currency).toBe("R$");
+    expect(getCountryMeta("NG").currency).toBe("₦");
+    expect(detectAutoCountryGeo()).toMatch(/^[A-Z]{2}$/);
+
+    // Bilingual coverage checks
+    expect(Object.keys(UI_COPY.hinglish).sort()).toEqual(Object.keys(UI_COPY.en).sort());
+    for (const cat of CATEGORIES) {
+      expect(CATEGORY_HINGLISH[cat.id].name.length).toBeGreaterThan(2);
+      expect(CATEGORY_HINGLISH[cat.id].description.length).toBeGreaterThan(5);
+    }
+
+    // Every catalog tool has concise explanation text for hover/click ? tooltips
+    for (const tool of TOOLS) {
+      expect(tool.description.length).toBeGreaterThan(15);
+      expect(tool.tagline.length).toBeGreaterThan(5);
+    }
   });
 });

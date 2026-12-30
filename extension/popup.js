@@ -194,4 +194,75 @@ document.getElementById("btnExtract").addEventListener("click", async () => {
   chrome.tabs.create({ url: `${getAppBase()}/tools/sales-decoder${params}` });
 });
 
+const QUICK_TOOL_HELP = {
+  "": "Opens all 85 browser-first shipping, GST, profit, catalog & product research tools in SellerKing.",
+  "/tools/country-trending-product-finder": "Shows today's live country-by-country shopping trends from Google Trends RSS and Amazon Best Sellers with zero API keys.",
+  "/tools/label-cropper": "Crops Meesho, Flipkart & Amazon A4 label PDFs into thermal 4x6 sheets sorted by SKU in 1 click.",
+  "/tools/dispatch-scan-checker": "Scans AWB barcodes with your webcam or USB scanner before courier pickup to catch missing or duplicate packets.",
+  "/tools/ecommerce-price-profit-calculator-india": "Calculates exact marketplace selling price after shipping, GST ITC, commission, ads, and return/RTO losses.",
+  "/tools/gst-invoice-generator": "Creates print-ready GST Tax Invoices with CGST/SGST or IGST auto-split and embedded UPI QR.",
+  "/tools/meesho-shipping-charge-reducer": "Optimizes product photos and borders to help drop Meesho catalog shipping weight slabs.",
+};
+
+const helpPopEl = document.getElementById("helpPop");
+const quickToolHelpBtn = document.getElementById("quickToolHelp");
+let pinnedHelpBtn = null;
+
+function showHelpFor(btn, text) {
+  if (!helpPopEl || !btn || !text) return;
+  const r = btn.getBoundingClientRect();
+  helpPopEl.textContent = text;
+  helpPopEl.style.display = "block";
+  const topBelow = r.bottom + 6;
+  if (window.innerHeight - r.bottom < 86 && r.top > 86) {
+    helpPopEl.style.top = "auto";
+    helpPopEl.style.bottom = `${window.innerHeight - r.top + 6}px`;
+  } else {
+    helpPopEl.style.bottom = "auto";
+    helpPopEl.style.top = `${topBelow}px`;
+  }
+}
+
+function hideHelp(force = false) {
+  if (!helpPopEl) return;
+  if (!force && pinnedHelpBtn) return;
+  helpPopEl.style.display = "none";
+  if (pinnedHelpBtn) {
+    pinnedHelpBtn.classList.remove("active");
+    pinnedHelpBtn = null;
+  }
+}
+
+if (quickToolSelect && quickToolHelpBtn) {
+  const syncQuickHelp = () => {
+    quickToolHelpBtn.dataset.help = QUICK_TOOL_HELP[quickToolSelect.value] || QUICK_TOOL_HELP[""];
+  };
+  quickToolSelect.addEventListener("change", syncQuickHelp);
+  syncQuickHelp();
+}
+
+document.querySelectorAll(".help-dot").forEach((btn) => {
+  btn.addEventListener("mouseenter", () => {
+    if (!pinnedHelpBtn) showHelpFor(btn, btn.dataset.help);
+  });
+  btn.addEventListener("mouseleave", () => hideHelp(false));
+  btn.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    if (pinnedHelpBtn === btn) {
+      hideHelp(true);
+    } else {
+      hideHelp(true);
+      pinnedHelpBtn = btn;
+      btn.classList.add("active");
+      showHelpFor(btn, btn.dataset.help);
+    }
+  });
+});
+
+document.addEventListener("click", (ev) => {
+  if (pinnedHelpBtn && ev.target !== pinnedHelpBtn && !helpPopEl?.contains(ev.target)) {
+    hideHelp(true);
+  }
+});
+
 init();

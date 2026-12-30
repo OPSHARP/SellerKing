@@ -12,6 +12,7 @@ import {
   generateKeywordIntelligence,
   matchIndianSuppliers,
 } from "../engines/marketResearch";
+import { ALL_COUNTRIES, TOP_ECOM_GEOS, getCountryMeta, useCountryState } from "../engines/country";
 import { loadImageElement, canvasToBlob } from "../engines/canvasGraphics";
 import { downloadBlob, downloadTextFile, exportSheetsToXlsx, toCsvString } from "../engines/csvXlsx";
 import { downloadPdfBytes, toWinAnsiSafe } from "../engines/pdfEngine";
@@ -24,11 +25,12 @@ import { PDFDocument, StandardFonts } from "pdf-lib";
  * 78. BSR SALES & REVENUE ESTIMATOR (MarketBaaz Estimator Style)
  * ========================================================================= */
 export const BsrSalesEstimatorTool: React.FC = () => {
-  const [marketplace, setMarketplace] = useState("amazon.in");
+  const { meta: homeCountry } = useCountryState();
+  const [marketplace, setMarketplace] = useState(homeCountry.marketplaceId);
   const [categoryId, setCategoryId] = useState("home-kitchen");
   const [bsr, setBsr] = useState(420);
-  const [price, setPrice] = useState(699);
-  const [cogs, setCogs] = useState(210);
+  const [price, setPrice] = useState(homeCountry.marketplaceId === "amazon.in" ? 699 : 29);
+  const [cogs, setCogs] = useState(homeCountry.marketplaceId === "amazon.in" ? 210 : 9);
   const [reviews, setReviews] = useState(340);
   const [rating, setRating] = useState(4.3);
   const [fulfillment, setFulfillment] = useState<"FBA" | "FBM">("FBA");
@@ -58,6 +60,12 @@ export const BsrSalesEstimatorTool: React.FC = () => {
               <option value="amazon.sg">Amazon.sg (Singapore)</option>
               <option value="amazon.sa">Amazon.sa (Saudi Arabia)</option>
               <option value="amazon.co.jp">Amazon.co.jp (Japan)</option>
+              <option value="amazon.fr">Amazon.fr (France)</option>
+              <option value="amazon.it">Amazon.it (Italy)</option>
+              <option value="amazon.es">Amazon.es (Spain)</option>
+              <option value="amazon.nl">Amazon.nl (Netherlands)</option>
+              <option value="amazon.com.br">Amazon.com.br (Brazil)</option>
+              <option value="amazon.com.mx">Amazon.com.mx (Mexico)</option>
             </select>
           </div>
           <div>
@@ -120,13 +128,15 @@ export const BsrSalesEstimatorTool: React.FC = () => {
  * 79. SALES DECODER (MarketBaaz Flagship: 1 ASIN -> 10 Reports + 7-Day Plan)
  * ========================================================================= */
 export const SalesDecoderTool: React.FC = () => {
+  const { meta: homeCountry } = useCountryState();
   const qs = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+  const [marketplace, setMarketplace] = useState(homeCountry.marketplaceId);
   const [asin, setAsin] = useState(qs?.get("asin") || "B0DFX8SAMPLE");
   const [title, setTitle] = useState(qs?.get("title") || "Stainless Steel Airtight Masala Dabba Spice Box 7 Containers with See-Through Lid");
   const [categoryId, setCategoryId] = useState("home-kitchen");
   const [bsr, setBsr] = useState(Number(qs?.get("bsr")) || 540);
-  const [price, setPrice] = useState(Number(qs?.get("price")) || 749);
-  const [cogs, setCogs] = useState(Math.round((Number(qs?.get("price")) || 749) * 0.31));
+  const [price, setPrice] = useState(Number(qs?.get("price")) || (homeCountry.marketplaceId === "amazon.in" ? 749 : 29));
+  const [cogs, setCogs] = useState(Math.round((Number(qs?.get("price")) || (homeCountry.marketplaceId === "amazon.in" ? 749 : 29)) * 0.31));
   const [reviews, setReviews] = useState(280);
   const [rating, setRating] = useState(4.1);
   const [imageCount, setImageCount] = useState(5);
@@ -162,7 +172,7 @@ export const SalesDecoderTool: React.FC = () => {
       decodeAsinOpportunity({
         asin,
         title,
-        marketplace: "amazon.in",
+        marketplace,
         categoryId,
         bsr,
         price,
@@ -176,7 +186,7 @@ export const SalesDecoderTool: React.FC = () => {
         activeSellers: 2,
         topComplaint,
       }),
-    [asin, title, categoryId, bsr, price, cogs, reviews, rating, imageCount, bulletCount, hasVideo, topComplaint],
+    [asin, title, marketplace, categoryId, bsr, price, cogs, reviews, rating, imageCount, bulletCount, hasVideo, topComplaint],
   );
 
   const exportDecoderPdf = async () => {
@@ -215,7 +225,8 @@ export const SalesDecoderTool: React.FC = () => {
         <div className="sm:col-span-2"><label className="label">Product Title</label><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
         <div><label className="label">Category</label><select className="input" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>{RESEARCH_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
         <div><label className="label">BSR #</label><input type="number" className="input" value={bsr} onChange={(e) => setBsr(Number(e.target.value))} /></div>
-        <div><label className="label">Price ₹ / COGS ₹</label><div className="flex gap-1"><input type="number" className="input" value={price} onChange={(e) => setPrice(Number(e.target.value))} /><input type="number" className="input" value={cogs} onChange={(e) => setCogs(Number(e.target.value))} /></div></div>
+        <div><label className="label">Price {decoded.est.currency} / COGS {decoded.est.currency}</label><div className="flex gap-1"><input type="number" className="input" value={price} onChange={(e) => setPrice(Number(e.target.value))} /><input type="number" className="input" value={cogs} onChange={(e) => setCogs(Number(e.target.value))} /></div></div>
+        <div><label className="label">Marketplace</label><select className="input text-xs" value={marketplace} onChange={(e) => setMarketplace(e.target.value)}>{TREND_COUNTRIES.map((c) => <option key={c.geo} value={c.marketplaceId}>{c.amazonDomain} ({c.geo})</option>)}<option value="flipkart">flipkart</option><option value="meesho">meesho</option></select></div>
         <div><label className="label">Reviews &amp; ★</label><div className="flex gap-1"><input type="number" className="input" value={reviews} onChange={(e) => setReviews(Number(e.target.value))} /><input type="number" step="0.1" className="input" value={rating} onChange={(e) => setRating(Number(e.target.value))} /></div></div>
         <div><label className="label">Images / Bullets</label><div className="flex gap-1"><input type="number" className="input" value={imageCount} onChange={(e) => setImageCount(Number(e.target.value))} /><input type="number" className="input" value={bulletCount} onChange={(e) => setBulletCount(Number(e.target.value))} /></div></div>
         <div className="sm:col-span-2"><label className="label">Top Competitor Review Complaint</label><input className="input text-xs" value={topComplaint} onChange={(e) => setTopComplaint(e.target.value)} /></div>
@@ -238,8 +249,8 @@ export const SalesDecoderTool: React.FC = () => {
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:col-span-7 text-xs">
           <div className="rounded-2xl bg-white/10 p-3"><div className="text-slate-300">Monthly Sales</div><div className="text-lg font-black text-accent">{decoded.est.monthlyUnits.toLocaleString("en-IN")} units</div></div>
-          <div className="rounded-2xl bg-white/10 p-3"><div className="text-slate-300">Monthly Revenue</div><div className="text-lg font-black">₹{decoded.est.monthlyRevenue.toLocaleString("en-IN")}</div></div>
-          <div className="rounded-2xl bg-white/10 p-3"><div className="text-slate-300">Profit / Unit</div><div className="text-lg font-black text-emerald-300">₹{decoded.est.netMarginPerUnit} ({decoded.est.netMarginPct}%)</div></div>
+          <div className="rounded-2xl bg-white/10 p-3"><div className="text-slate-300">Monthly Revenue</div><div className="text-lg font-black">{decoded.est.currency}{decoded.est.monthlyRevenue.toLocaleString("en-IN")}</div></div>
+          <div className="rounded-2xl bg-white/10 p-3"><div className="text-slate-300">Profit / Unit</div><div className="text-lg font-black text-emerald-300">{decoded.est.currency}{decoded.est.netMarginPerUnit} ({decoded.est.netMarginPct}%)</div></div>
           <div className="rounded-2xl bg-white/10 p-3"><div className="text-slate-300">Review Moat</div><div className="text-lg font-black">{reviews} @ {rating}★</div></div>
         </div>
       </div>
@@ -777,8 +788,10 @@ interface TrendFeedItem {
 }
 
 export const CountryTrendingFinderTool: React.FC = () => {
-  const [geo, setGeo] = useState("IN");
-  const [keyword, setKeyword] = useState("cotton kurti");
+  const { geo: homeGeo, selectCountry } = useCountryState();
+  const [geo, setGeo] = useState(homeGeo);
+  const [keyword, setKeyword] = useState(() => getCountryMeta(homeGeo).defaultKeyword);
+  const [filterText, setFilterText] = useState("");
   const [timeframe, setTimeframe] = useState<"now 7-d" | "today 3-m" | "today 12-m">("today 12-m");
   const [onlyShopping, setOnlyShopping] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -790,11 +803,15 @@ export const CountryTrendingFinderTool: React.FC = () => {
   const chartBoxRef = useRef<HTMLDivElement | null>(null);
   const geoBoxRef = useRef<HTMLDivElement | null>(null);
 
-  const activeCountry = TREND_COUNTRIES.find((c) => c.geo === geo) || TREND_COUNTRIES[0];
+  const activeCountry = getCountryMeta(geo);
+
+  useEffect(() => {
+    setGeo(homeGeo);
+  }, [homeGeo]);
 
   const loadCountryFeed = async (targetGeo: string) => {
     setBusy(true);
-    const country = TREND_COUNTRIES.find((c) => c.geo === targetGeo) || TREND_COUNTRIES[0];
+    const country = getCountryMeta(targetGeo);
     const applyStaticFallback = () => {
       const seeds = [
         "Cotton Straight Kurti Set",
@@ -910,13 +927,13 @@ export const CountryTrendingFinderTool: React.FC = () => {
   };
 
   const visibleItems = useMemo(() => {
-    const q = keyword.trim().toLowerCase();
+    const q = filterText.trim().toLowerCase();
     return items.filter((it) => {
       if (onlyShopping && !it.shoppingIntent) return false;
-      if (!q || items.every((x) => !x.title.toLowerCase().includes(q))) return true;
+      if (!q) return true;
       return it.title.toLowerCase().includes(q) || it.newsContext.toLowerCase().includes(q);
     });
-  }, [items, onlyShopping, keyword]);
+  }, [items, onlyShopping, filterText]);
 
   const shoppingExploreUrl = `https://trends.google.com/trends/explore?date=${encodeURIComponent(timeframe)}&geo=${encodeURIComponent(geo)}&gprop=froogle&q=${encodeURIComponent(keyword.trim() || "kurti")}`;
 
@@ -925,23 +942,51 @@ export const CountryTrendingFinderTool: React.FC = () => {
       {/* Control Bar */}
       <div className="card grid gap-3 p-5 md:grid-cols-12">
         <div className="md:col-span-3">
-          <label className="label">Target Country Market</label>
-          <select className="input font-bold" value={geo} onChange={(e) => setGeo(e.target.value)}>
-            {TREND_COUNTRIES.map((c) => (
-              <option key={c.geo} value={c.geo}>
-                {c.name} ({c.amazonDomain})
-              </option>
-            ))}
+          <label className="label">Target Country Market (All Countries)</label>
+          <select
+            className="input font-bold"
+            value={geo}
+            onChange={(e) => {
+              const nextGeo = e.target.value;
+              setGeo(nextGeo);
+              selectCountry(nextGeo);
+              setKeyword(getCountryMeta(nextGeo).defaultKeyword);
+            }}
+          >
+            <optgroup label="Top E-Commerce Markets">
+              {TREND_COUNTRIES.map((c) => (
+                <option key={`tc-${c.geo}`} value={c.geo}>
+                  {c.name} ({c.amazonDomain})
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label={`All Countries (${ALL_COUNTRIES.length})`}>
+              {ALL_COUNTRIES.filter((c) => !(TOP_ECOM_GEOS as readonly string[]).includes(c.geo)).map((c) => (
+                <option key={`ac-${c.geo}`} value={c.geo}>
+                  {c.name} ({c.geo})
+                </option>
+              ))}
+            </optgroup>
           </select>
         </div>
         <div className="md:col-span-4">
-          <label className="label">Search Product / Niche Keyword</label>
-          <input
-            className="input"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            placeholder="e.g. portable blender, cotton kurti, earbuds"
-          />
+          <label className="label">Shopping Chart Keyword / Filter Feed</label>
+          <div className="grid grid-cols-2 gap-1.5">
+            <input
+              className="input"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder="Chart keyword..."
+              title="Keyword for Google Shopping Demand Chart"
+            />
+            <input
+              className="input"
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+              placeholder="Filter feed..."
+              title="Filter today's live trending products"
+            />
+          </div>
         </div>
         <div className="md:col-span-2">
           <label className="label">Timeframe</label>
