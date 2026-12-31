@@ -153,9 +153,10 @@ const INTERACTIVE_PROBES = {
     return txt.includes("Prepaid rows skipped: 1") && txt.includes("नमस्ते") && txt.includes("कन्फर्म");
   },
   "export-cost-calculator": async (page) => {
-    const before = await page.locator("body").innerText();
-    await page.locator("select").first().selectOption("EUR");
-    const after = await page.locator("body").innerText();
+    const main = page.locator("main");
+    const before = await main.innerText();
+    await main.locator("select").first().selectOption("DE");
+    const after = await main.innerText();
     return before !== after && after.includes("EUR");
   },
 

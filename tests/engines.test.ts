@@ -4,7 +4,7 @@ import { TOOL_ICON_SPECS } from "../src/components/ToolIcon";
 import { ALL_COUNTRIES, ALL_ISO_CODES, detectAutoCountryGeo, getCountryMeta } from "../src/engines/country";
 import { CATEGORY_HINGLISH, UI_COPY } from "../src/i18n/translations";
 import { formatCameraError, isCameraContextSupported, pickSupportedVideoMime } from "../src/engines/camera";
-import { compareSizeLabels, resolveLabelCropBox } from "../src/engines/pdfEngine";
+import { compareSizeLabels, parsePageRangeSpec, resolveLabelCropBox } from "../src/engines/pdfEngine";
 import {
   calcBoxSize,
   calcChinaImport,
@@ -15,6 +15,7 @@ import {
   calcPolybagSize,
   calcReturnLoss,
   calcRoas,
+  calcTransportVolumetric,
   calcVolumetric,
   resolveShippingZone,
 } from "../src/engines/calculators";
@@ -533,5 +534,87 @@ describe("Pro-Seller Audit Bug Regressions", () => {
     expect(compareSizeLabels("S", "M")).toBeLessThan(0);
     expect(compareSizeLabels("M", "XL")).toBeLessThan(0);
     expect(compareSizeLabels("28", "32")).toBeLessThan(0);
+  });
+
+  it("matches MarkRTD, MarketBaaz & LabelCropPro parity formulas and thresholds", () => {
+    // 1. MarkRTD Price Rate Card parity (5%+5% / Rs.70+25 on Amz/FK, 0% / Rs.70+30 on Meesho)
+    const mrtdQuotes = calcMarketplaceProfit({
+      purchaseInclGst: 250,
+      gstPct: 5,
+      weightGrams: 350,
+      packagingCost: 15,
+      lengthCm: 25,
+      breadthCm: 20,
+      heightCm: 5,
+      desiredProfit: 100,
+      adsMiscPct: 5,
+      returnPct: 12,
+      rtoPct: 8,
+      rtoPkgLoss: 15,
+      rateCards: {
+        "Amazon.in": { refPct: 5, otherPct: 5, closingFee: 0, shipBase: 70, shipAdd: 25, revShip: 142, fwdLossPct: 0 },
+        Flipkart: { refPct: 5, otherPct: 5, closingFee: 0, shipBase: 70, shipAdd: 25, revShip: 142, fwdLossPct: 0 },
+        Meesho: { refPct: 0, otherPct: 0, closingFee: 0, shipBase: 70, shipAdd: 30, revShip: 142, fwdLossPct: 0 },
+      },
+    });
+    expect(mrtdQuotes.find((q) => q.marketplace === "Amazon.in")?.lowestPriceForGoal).toBe(558);
+    expect(mrtdQuotes.find((q) => q.marketplace === "Amazon.in")?.suggestedPrice).toBe(599);
+    expect(mrtdQuotes.find((q) => q.marketplace === "Meesho")?.lowestPriceForGoal).toBe(496);
+    expect(mrtdQuotes.find((q) => q.marketplace === "Meesho")?.suggestedPrice).toBe(499);
+
+    // 2. Meesho Quality 15% Green / 22% Yellow / 25% Red / >25% Blocked & 43 bad buffer
+    const mq = calcMeeshoQuality(366, 60);
+    expect(mq.ok).toBe(true);
+    if (mq.ok) {
+      expect(mq.badPct).toBe(16.39);
+      expect(mq.zone).toBe("Yellow");
+      expect(mq.neededForGreen).toBe(34);
+      expect(mq.badBufferBeforeBlocked).toBe(43);
+    }
+
+    // 3. China Import w/ 1.125% marine insurance (500 pcs @ $1 * Rs.92.5 -> ~Rs.164.08 / Rs.140.27 ITC)
+    const cn = calcChinaImport({
+      unitFob: 1,
+      currency: "USD",
+      fxRate: 92.5,
+      qty: 500,
+      freightInr: 10000,
+      insurancePct: 1.125,
+      bcdPct: 15,
+      igstPct: 18,
+      chaPortInr: 4000,
+      claimItc: false,
+    });
+    expect(cn.perPieceLanded).toBeCloseTo(164.08, 0);
+
+    // 4. Loan EMI w/ 18% GST on 2% processing fee (Flat & Reducing)
+    const flatLoan = calcLoanEmi(500000, 14, 24, "flat", 2, 18);
+    expect(Math.round(flatLoan.emi)).toBe(26667);
+    expect(Math.round(flatLoan.totalPayable)).toBe(651800);
+    expect(flatLoan.netDisbursed).toBe(488200);
+
+    const redLoan = calcLoanEmi(500000, 14, 24, "reducing", 2, 18);
+    expect(Math.round(redLoan.emi)).toBe(24006);
+    expect(Math.round(redLoan.totalPayable)).toBe(587955);
+
+    // 5. E-Way Bill updated state intra-limits (Punjab, Bihar, Jharkhand, MP = Rs.1L)
+    for (const st of ["Punjab", "Bihar", "Jharkhand", "Madhya Pradesh"]) {
+      const rule = checkEwayBill({
+        fromState: st,
+        toState: st,
+        value: 60000,
+        distanceKm: 120,
+        overDimensional: false,
+        generatedAtIso: "2026-12-30T10:00:00Z",
+      });
+      expect(rule.limit).toBe(100000);
+      expect(rule.needed).toBe(false);
+    }
+
+    // 6. Transport CFT Volumetric + PDF page range parser
+    const ptl = calcTransportVolumetric(30, 20, 15, "cm", 1.2, 6, 1);
+    expect(ptl.chargeableKg).toBeGreaterThanOrEqual(2);
+    const pgSet = parsePageRangeSpec("1-3, 5", 8);
+    expect([...(pgSet || [])]).toEqual([1, 2, 3, 5]);
   });
 });

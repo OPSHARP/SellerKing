@@ -403,16 +403,21 @@ export const GoogleReviewQrTool: React.FC = () => {
  * 50. TDS & TCS CALCULATOR
  * ========================================================================= */
 export const TdsTcsCalculatorTool: React.FC = () => {
-  const [grossTaxableSales, setGrossTaxableSales] = useState(100000);
+  const [grossSales, setGrossSales] = useState(100000);
+  const [returnsAmt, setReturnsAmt] = useState(0);
+  const [salesInclGst, setSalesInclGst] = useState(false);
+  const [gstRate, setGstRate] = useState(5);
   const [isIndividual, setIsIndividual] = useState(true);
   const [vendorAmount, setVendorAmount] = useState(50000);
   const [vendorSec, setVendorSec] = useState("194C_1");
 
-  const tcsGst = round2(grossTaxableSales * 0.005); // 0.5% GST TCS
-  const tds194O = round2(grossTaxableSales * 0.001); // 0.1% Sec 194-O TDS
+  const netSales = Math.max(0, grossSales - Math.max(0, returnsAmt));
+  const netTaxableSales = salesInclGst ? round2((netSales * 100) / (100 + gstRate)) : round2(netSales);
+  const tcsGst = round2(netTaxableSales * 0.005); // 0.5% Sec 52 GST TCS
+  const tds194O = round2(netTaxableSales * 0.001); // 0.1% Sec 194-O (IT Act 2025 Sec 393)
   const vendorRates: Record<string, { label: string; rate: number }> = {
-    "194C_1": { label: "Contractor (194C / IT Act Sec 393) — Individual/HUF (1%)", rate: 1 },
-    "194C_2": { label: "Contractor (194C / IT Act Sec 393) — Company/Firm (2%)", rate: 2 },
+    "194C_1": { label: "Contractor (194C / Sec 393(1) Sl.6) — Individual/HUF (1%)", rate: 1 },
+    "194C_2": { label: "Contractor (194C / Sec 393(1) Sl.6) — Company/Firm (2%)", rate: 2 },
     "194J_T": { label: "Technical / Call Centre (194J — 2%)", rate: 2 },
     "194J_P": { label: "CA / Legal / Professional (194J — 10%)", rate: 10 },
     "194H": { label: "Commission / Brokerage (194H — 2%)", rate: 2 },
@@ -424,21 +429,36 @@ export const TdsTcsCalculatorTool: React.FC = () => {
   return (
     <div className="grid gap-5 lg:grid-cols-2">
       <div className="card space-y-4 p-5">
-        <h3 className="text-base font-extrabold text-brand">1. Marketplace Payout Deductions (194-O TDS + GST TCS)</h3>
-        <div><label className="label">Monthly Gross Taxable Sales on Amazon/Flipkart/Meesho (₹)</label><input type="number" className="input" value={grossTaxableSales} onChange={(e) => setGrossTaxableSales(Number(e.target.value))} /></div>
-        <label className="inline-flex items-center gap-2 text-xs font-bold">
-          <input type="checkbox" checked={isIndividual} onChange={(e) => setIsIndividual(e.target.checked)} /> Seller is Individual/HUF (note ₹5L 194-O annual exemption threshold)
-        </label>
-        <div className="grid grid-cols-2 gap-3 text-xs">
+        <h3 className="text-base font-extrabold text-brand">1. Marketplace Payout Deductions (194-O TDS + Sec 52 GST TCS)</h3>
+        <div className="grid grid-cols-2 gap-3">
+          <div><label className="label">Gross Marketplace Sales (₹)</label><input type="number" className="input" value={grossSales} onChange={(e) => setGrossSales(Number(e.target.value))} /></div>
+          <div><label className="label">Returns &amp; Cancels (₹)</label><input type="number" className="input" value={returnsAmt} onChange={(e) => setReturnsAmt(Number(e.target.value))} /></div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
+          <label className="inline-flex items-center gap-2">
+            <input type="checkbox" checked={salesInclGst} onChange={(e) => setSalesInclGst(e.target.checked)} /> Sales include GST
+          </label>
+          {salesInclGst && (
+            <select className="input w-28 py-1 text-xs" value={gstRate} onChange={(e) => setGstRate(Number(e.target.value))}>
+              {[5, 12, 18, 28].map((r) => <option key={r} value={r}>{r}% GST</option>)}
+            </select>
+          )}
+          <label className="inline-flex items-center gap-2">
+            <input type="checkbox" checked={isIndividual} onChange={(e) => setIsIndividual(e.target.checked)} /> Individual/HUF (₹5L/yr exempt note)
+          </label>
+        </div>
+        <div className="text-[11px] font-semibold text-muted">Net Taxable Value Considered: <strong>₹{netTaxableSales.toLocaleString("en-IN")}</strong></div>
+        <div className="grid grid-cols-3 gap-3 text-xs">
           <div className="rounded-xl bg-soft p-3"><div className="text-muted font-bold">GST TCS (0.5%)</div><div className="text-xl font-black text-brand">₹{tcsGst}</div></div>
-          <div className="rounded-xl bg-soft p-3"><div className="text-muted font-bold">Sec 194-O TDS (0.1%)</div><div className="text-xl font-black text-brand">₹{tds194O}</div></div>
+          <div className="rounded-xl bg-soft p-3"><div className="text-muted font-bold">194-O TDS (0.1%)</div><div className="text-xl font-black text-brand">₹{tds194O}</div></div>
+          <div className="rounded-xl bg-cream p-3"><div className="text-accent-dark font-bold">Total Deducted</div><div className="text-xl font-black text-brand">₹{round2(tcsGst + tds194O)}</div></div>
         </div>
       </div>
 
       <div className="card space-y-4 p-5">
         <h3 className="text-base font-extrabold text-brand">2. Vendor / Warehouse TDS Deductor</h3>
         <div>
-          <label className="label">Nature of Payment</label>
+          <label className="label">Nature of Payment (IT Act + New Sec 393 Ref)</label>
           <select className="input text-xs" value={vendorSec} onChange={(e) => setVendorSec(e.target.value)}>
             {Object.entries(vendorRates).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
           </select>

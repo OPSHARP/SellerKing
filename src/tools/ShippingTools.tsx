@@ -3,8 +3,8 @@ import { Link } from "react-router-dom";
 import JSZip from "jszip";
 import { Download, Printer, Video, Square, Camera, Search, CheckCircle2, AlertTriangle, ExternalLink, Save, RefreshCw, Eye, ZoomIn, ChevronLeft, ChevronRight, RotateCw, PauseCircle, RotateCcw, Upload, SlidersHorizontal, FileSpreadsheet } from "lucide-react";
 import { LabelSampleBlueprintSvg, PrintPreviewModal } from "../components/LabelPreviewPanel";
-import { COURIER_PARTNERS } from "../data/shippingData";
-import { calcVolumetric, resolveShippingZone, round2 } from "../engines/calculators";
+import { COURIER_PARTNERS, EXPORT_COUNTRY_TARIFFS } from "../data/shippingData";
+import { calcTransportVolumetric, calcVolumetric, resolveShippingZone, round2 } from "../engines/calculators";
 import { listConnectedCameras, openBestCameraStream, pickSupportedVideoMime, type CameraDeviceInfo } from "../engines/camera";
 import { parseCodOrders } from "../engines/compliance";
 import {
@@ -104,6 +104,12 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
   });
   const [excludedPageIds, setExcludedPageIds] = useState<string[]>([]);
   const [pageRotations, setPageRotations] = useState<Record<string, number>>({});
+  const [pageRanges, setPageRanges] = useState<Record<string, string>>({});
+  const [pageOrderIds, setPageOrderIds] = useState<string[]>([]);
+  const [skuSortMode, setSkuSortMode] = useState<"az" | "za" | "most_orders" | "fewest_orders">("az");
+  const [skuGroupsText, setSkuGroupsText] = useState("");
+  const [flaggedPlacement, setFlaggedPlacement] = useState<"usual" | "end">("end");
+  const [saveAsName, setSaveAsName] = useState("SellerKing-Labels");
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [presetSavedNote, setPresetSavedNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -182,11 +188,30 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
     void loadPreviewBatch(targetBytes, previewOffset, previewLimit);
   }, [result, previewTab, previewOffset, previewLimit]);
 
+  const parsedSkuGroups = useMemo(() => {
+    const map: Record<string, string> = {};
+    skuGroupsText.split(/[\n,]+/).forEach((pair) => {
+      const [alias, target] = pair.split("=").map((s) => s.trim());
+      if (alias && target) map[alias] = target;
+    });
+    return map;
+  }, [skuGroupsText]);
+
+  const buildPdfFileName = (suffix = "") => {
+    const clean = (saveAsName.trim() || `${market}-labels`).replace(/[\\/:*?"<>|]+/g, "-");
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
+    return `${clean}${suffix ? `-${suffix}` : ""}_${stamp}.pdf`;
+  };
+
   const runCrop = async (
     targetFiles = files,
     nextExcluded = excludedPageIds,
     nextRotations = pageRotations,
     triggerAutoDl = false,
+    nextRanges = pageRanges,
+    nextOrder = pageOrderIds,
   ) => {
     if (!targetFiles.length) {
       setErr("Upload at least one marketplace label PDF to crop.");
@@ -201,6 +226,9 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
         market,
         printSize,
         sortBy,
+        skuSortMode,
+        skuGroups: parsedSkuGroups,
+        flaggedPlacement,
         multiLast,
         skuOverlay,
         captionInside,
@@ -219,11 +247,13 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
         customBox,
         excludedPageIds: nextExcluded,
         pageRotations: nextRotations,
+        pageRanges: nextRanges,
+        pageOrderIds: nextOrder,
       });
       setResult(out);
       trackToolCount("label-cropper");
       if (triggerAutoDl && autoDownload && out.summary.flaggedCount === 0 && out.summary.unrecognizedCount === 0) {
-        downloadPdfBytes(out.labelPdf, `${market}-cropped-labels.pdf`);
+        downloadPdfBytes(out.labelPdf, buildPdfFileName());
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Failed to crop label PDF.");
@@ -242,12 +272,14 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
     setFiles(arr);
     setExcludedPageIds([]);
     setPageRotations({});
+    setPageRanges({});
+    setPageOrderIds([]);
     setResult(null);
     setPreviewPages([]);
     setPreviewOffset(0);
     setErr("");
     // Instant auto-crop on file drop/select (LabelCropPro behavior)
-    void runCrop(arr, [], {}, true);
+    void runCrop(arr, [], {}, true, {}, []);
   };
 
   useEffect(() => {
@@ -261,7 +293,7 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
     }, 140);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [market, printSize, sortBy, multiLast, invoiceMode, invoiceScale, skuOverlay, captionInside, captionScale, captionFields, pageNumbering, pageNumberStart, topMessage, topMessageBold, summaryPage, reviewRequest, cropMode]);
+  }, [market, printSize, sortBy, skuSortMode, parsedSkuGroups, flaggedPlacement, multiLast, invoiceMode, invoiceScale, skuOverlay, captionInside, captionScale, captionFields, pageNumbering, pageNumberStart, topMessage, topMessageBold, summaryPage, reviewRequest, cropMode]);
 
   return (
     <div className="space-y-5">
@@ -316,9 +348,21 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
               className="input bg-white text-xs"
             />
             {files.length > 0 && (
-              <p className="mt-1.5 text-xs font-semibold text-emerald-700">
-                Loaded {files.length} file(s): {files.map((f) => f.name).join(", ")}
-              </p>
+              <div className="mt-2 space-y-1.5 text-xs">
+                {files.map((f) => (
+                  <div key={f.name} className="flex items-center justify-between gap-2 rounded-xl bg-white px-2.5 py-1.5 ring-1 ring-line">
+                    <span className="truncate font-semibold text-emerald-800">{f.name}</span>
+                    <input
+                      type="text"
+                      placeholder="Pages (e.g. 1-4, 6)"
+                      className="w-32 rounded-lg border border-line px-2 py-0.5 text-[11px]"
+                      value={pageRanges[f.name] || ""}
+                      onChange={(e) => setPageRanges((prev) => ({ ...prev, [f.name]: e.target.value }))}
+                      onBlur={() => void runCrop(files, excludedPageIds, pageRotations, false, pageRanges, [])}
+                    />
+                  </div>
+                ))}
+              </div>
             )}
           </div>
 
@@ -386,7 +430,9 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
                 <option value={1}>Standard (100%)</option>
                 <option value={1.2}>Large (120%)</option>
                 <option value={1.5}>Extra Bold (150%)</option>
-                <option value={1.8}>Max Warehouse (180%)</option>
+                <option value={2}>High Contrast (200%)</option>
+                <option value={2.5}>Warehouse XL (250%)</option>
+                <option value={3}>Max Thermal (300%)</option>
               </select>
             </div>
           </div>
@@ -533,6 +579,34 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
                   value={storeQrUrl}
                   onChange={(e) => setStoreQrUrl(e.target.value)}
                 />
+              </div>
+
+              <div className="grid gap-2 sm:grid-cols-3">
+                <div>
+                  <label className="label">Save PDF As</label>
+                  <input type="text" className="input text-xs" value={saveAsName} onChange={(e) => setSaveAsName(e.target.value)} placeholder="SellerKing-Labels" />
+                </div>
+                <div>
+                  <label className="label">SKU Print Order</label>
+                  <select className="input text-xs" value={skuSortMode} onChange={(e) => setSkuSortMode(e.target.value as typeof skuSortMode)}>
+                    <option value="az">SKU A → Z</option>
+                    <option value="za">SKU Z → A</option>
+                    <option value="most_orders">Most Orders First</option>
+                    <option value="fewest_orders">Fewest Orders First</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="label">Flagged Orders Position</label>
+                  <select className="input text-xs" value={flaggedPlacement} onChange={(e) => setFlaggedPlacement(e.target.value as typeof flaggedPlacement)}>
+                    <option value="end">At the End (Recommended)</option>
+                    <option value="usual">In Usual Sort Place</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="label">SKU Groups / Alias Merger (e.g. KURTI_BLK=Cotton Kurti, KURTI_BLACK=Cotton Kurti)</label>
+                <input type="text" className="input text-xs" value={skuGroupsText} onChange={(e) => setSkuGroupsText(e.target.value)} placeholder="ALIAS_SKU=Grouped Product Name, ..." />
               </div>
 
               <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
@@ -759,6 +833,38 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
                               <div className="mt-1 flex gap-1">
                                 <button
                                   type="button"
+                                  title="Move earlier"
+                                  onClick={() => {
+                                    const base = pageOrderIds.length ? [...pageOrderIds] : result.summary.pageDetails.map((d) => d.pageId);
+                                    const pos = base.indexOf(info.pageId);
+                                    if (pos > 0) {
+                                      [base[pos - 1], base[pos]] = [base[pos], base[pos - 1]];
+                                      setPageOrderIds(base);
+                                      void runCrop(files, excludedPageIds, pageRotations, false, pageRanges, base);
+                                    }
+                                  }}
+                                  className="rounded bg-soft px-1.5 py-1 text-[9px] font-bold text-slate-700 hover:bg-slate-200"
+                                >
+                                  &lt;
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Duplicate label"
+                                  onClick={() => {
+                                    const base = pageOrderIds.length ? [...pageOrderIds] : result.summary.pageDetails.map((d) => d.pageId);
+                                    const pos = base.indexOf(info.pageId);
+                                    if (pos >= 0) {
+                                      base.splice(pos + 1, 0, `${info.pageId.split("::dup")[0]}::dup${Date.now()}`);
+                                      setPageOrderIds(base);
+                                      void runCrop(files, excludedPageIds, pageRotations, false, pageRanges, base);
+                                    }
+                                  }}
+                                  className="rounded bg-soft px-1.5 py-1 text-[9px] font-bold text-slate-700 hover:bg-slate-200"
+                                >
+                                  +Copy
+                                </button>
+                                <button
+                                  type="button"
                                   title="Rotate label 90°"
                                   onClick={() => {
                                     const nextRot = { ...pageRotations, [info.pageId]: ((pageRotations[info.pageId] || 0) + 90) % 360 };
@@ -767,7 +873,7 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
                                   }}
                                   className="inline-flex flex-1 items-center justify-center gap-0.5 rounded bg-soft py-1 text-[9px] font-bold text-slate-700 hover:bg-slate-200"
                                 >
-                                  <RotateCw className="h-2.5 w-2.5" /> Rotate
+                                  <RotateCw className="h-2.5 w-2.5" /> 90°
                                 </button>
                                 <button
                                   type="button"
@@ -852,7 +958,7 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
                 </button>
                 <button
                   type="button"
-                  onClick={() => downloadPdfBytes(result.labelPdf, `${market}-cropped-labels.pdf`)}
+                  onClick={() => downloadPdfBytes(result.labelPdf, buildPdfFileName())}
                   className="btn btn-primary"
                 >
                   <Download className="h-4 w-4" /> Download Cropped Labels PDF
@@ -2106,67 +2212,123 @@ export const CourierComparisonTool: React.FC = () => {
  * 10. VOLUMETRIC WEIGHT CALCULATOR
  * ========================================================================= */
 export const VolumetricWeightTool: React.FC = () => {
+  const [calcMode, setCalcMode] = useState<"courier" | "transport">("courier");
   const [unit, setUnit] = useState<"cm" | "in">("cm");
-  const [l, setL] = useState(32);
-  const [b, setB] = useState(24);
-  const [h, setH] = useState(14);
-  const [deadG, setDeadG] = useState(750);
   const [divisor, setDivisor] = useState(5000);
-  const [boxes, setBoxes] = useState(1);
+  const [kgPerCft, setKgPerCft] = useState(6);
+  const [rows, setRows] = useState([{ l: 32, b: 24, h: 14, deadG: 750, boxes: 1 }]);
 
-  const res = useMemo(() => calcVolumetric(l, b, h, unit, deadG, divisor, boxes), [l, b, h, unit, deadG, divisor, boxes]);
+  const updateRow = (idx: number, key: "l" | "b" | "h" | "deadG" | "boxes", val: number) => {
+    setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, [key]: val } : r)));
+  };
+
+  const totals = useMemo(() => {
+    let volKg = 0;
+    let deadKg = 0;
+    let courierChargeable = 0;
+    let cftTotal = 0;
+    rows.forEach((r) => {
+      if (calcMode === "courier") {
+        const res = calcVolumetric(r.l, r.b, r.h, unit, r.deadG, divisor, r.boxes);
+        volKg += res.volKg * r.boxes;
+        deadKg += res.deadKg * r.boxes;
+        courierChargeable += res.totalChargeableKg;
+        cftTotal += res.cft * r.boxes;
+      } else {
+        const tr = calcTransportVolumetric(r.l, r.b, r.h, unit, r.deadG / 1000, kgPerCft, r.boxes);
+        volKg += tr.totalVolKg;
+        deadKg += tr.totalActualKg;
+        cftTotal += tr.cftPerBox * r.boxes;
+      }
+    });
+    const transportChargeable = Math.ceil(Math.max(volKg, deadKg));
+    return {
+      volKg: round2(volKg),
+      deadKg: round2(deadKg),
+      cftTotal: round2(cftTotal),
+      chargeableKg: calcMode === "courier" ? round2(courierChargeable) : transportChargeable,
+    };
+  }, [rows, calcMode, unit, divisor, kgPerCft]);
 
   return (
     <div className="grid gap-5 lg:grid-cols-12">
-      <div className="card space-y-4 p-5 lg:col-span-5">
+      <div className="card space-y-4 p-5 lg:col-span-6">
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => setCalcMode("courier")} className={`btn py-1.5 text-xs ${calcMode === "courier" ? "btn-primary" : "btn-ghost"}`}>Courier Parcel (0.5 kg slab)</button>
+          <button type="button" onClick={() => setCalcMode("transport")} className={`btn py-1.5 text-xs ${calcMode === "transport" ? "btn-primary" : "btn-ghost"}`}>Transport / PTL (CFT × kg)</button>
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="label">Unit</label>
+            <label className="label">Dimension Unit</label>
             <select className="input" value={unit} onChange={(e) => setUnit(e.target.value as "cm" | "in")}>
               <option value="cm">Centimeters (cm)</option>
               <option value="in">Inches (in)</option>
             </select>
           </div>
-          <div>
-            <label className="label">Courier Divisor</label>
-            <select className="input" value={divisor} onChange={(e) => setDivisor(Number(e.target.value))}>
-              <option value={5000}>Standard E-Com (/5000)</option>
-              <option value={4500}>Strict Air (/4500)</option>
-              <option value={4000}>Express (/4000)</option>
-              <option value={27000}>B2B Surface CFT (/27000)</option>
-            </select>
+          {calcMode === "courier" ? (
+            <div>
+              <label className="label">Courier Divisor</label>
+              <select className="input" value={divisor} onChange={(e) => setDivisor(Number(e.target.value))}>
+                <option value={5000}>Standard E-Com (/5000)</option>
+                <option value={4500}>Strict Air (/4500)</option>
+                <option value={4000}>Express (/4000)</option>
+                <option value={6000}>Bulky / Light (/6000)</option>
+              </select>
+            </div>
+          ) : (
+            <div>
+              <label className="label">Kg per CFT (PTL Factor)</label>
+              <select className="input" value={kgPerCft} onChange={(e) => setKgPerCft(Number(e.target.value))}>
+                <option value={6}>6 kg / CFT (Standard PTL)</option>
+                <option value={8}>8 kg / CFT (Standard Truck)</option>
+                <option value={10}>10 kg / CFT (Heavy PTL)</option>
+              </select>
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          {rows.map((r, idx) => (
+            <div key={idx} className="grid grid-cols-5 gap-2 rounded-xl bg-soft p-2.5 text-xs">
+              <div><label className="text-[10px] font-bold">L ({unit})</label><input type="number" className="input py-1 text-xs" value={r.l} onChange={(e) => updateRow(idx, "l", Number(e.target.value))} /></div>
+              <div><label className="text-[10px] font-bold">B ({unit})</label><input type="number" className="input py-1 text-xs" value={r.b} onChange={(e) => updateRow(idx, "b", Number(e.target.value))} /></div>
+              <div><label className="text-[10px] font-bold">H ({unit})</label><input type="number" className="input py-1 text-xs" value={r.h} onChange={(e) => updateRow(idx, "h", Number(e.target.value))} /></div>
+              <div><label className="text-[10px] font-bold">Wt (g)</label><input type="number" className="input py-1 text-xs" value={r.deadG} onChange={(e) => updateRow(idx, "deadG", Number(e.target.value))} /></div>
+              <div><label className="text-[10px] font-bold">Boxes</label><input type="number" min={1} className="input py-1 text-xs" value={r.boxes} onChange={(e) => updateRow(idx, "boxes", Math.max(1, Number(e.target.value)))} /></div>
+            </div>
+          ))}
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setRows((p) => [...p, { l: 25, b: 20, h: 10, deadG: 500, boxes: 1 }])} className="btn btn-ghost py-1 text-xs">
+              + Add Another Box Size
+            </button>
+            {rows.length > 1 && (
+              <button type="button" onClick={() => setRows((p) => p.slice(0, -1))} className="btn btn-ghost py-1 text-xs text-rose-700">
+                Remove Last Box
+              </button>
+            )}
           </div>
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          <div><label className="label">Length</label><input type="number" className="input" value={l} onChange={(e) => setL(Number(e.target.value))} /></div>
-          <div><label className="label">Breadth</label><input type="number" className="input" value={b} onChange={(e) => setB(Number(e.target.value))} /></div>
-          <div><label className="label">Height</label><input type="number" className="input" value={h} onChange={(e) => setH(Number(e.target.value))} /></div>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div><label className="label">Actual Dead Weight (g)</label><input type="number" className="input" value={deadG} onChange={(e) => setDeadG(Number(e.target.value))} /></div>
-          <div><label className="label">Carton Boxes</label><input type="number" min={1} className="input" value={boxes} onChange={(e) => setBoxes(Number(e.target.value))} /></div>
         </div>
       </div>
 
-      <div className="card grid gap-4 p-5 sm:grid-cols-2 lg:col-span-7">
+      <div className="card grid gap-4 p-5 sm:grid-cols-2 lg:col-span-6">
         <div className="rounded-2xl bg-soft p-4">
-          <div className="text-xs font-bold text-muted">Volumetric Weight / Box</div>
-          <div className="mt-1 text-2xl font-black text-brand">{res.volKg} kg</div>
+          <div className="text-xs font-bold text-muted">Total Volumetric Weight</div>
+          <div className="mt-1 text-2xl font-black text-brand">{totals.volKg} kg</div>
         </div>
         <div className="rounded-2xl bg-soft p-4">
-          <div className="text-xs font-bold text-muted">Actual Dead Weight / Box</div>
-          <div className="mt-1 text-2xl font-black text-brand">{res.deadKg} kg</div>
+          <div className="text-xs font-bold text-muted">Total Actual Dead Weight</div>
+          <div className="mt-1 text-2xl font-black text-brand">{totals.deadKg} kg</div>
         </div>
         <div className="rounded-2xl bg-cream p-4 ring-1 ring-accent/30">
-          <div className="text-xs font-bold text-accent-dark">Courier Billed Slab (500g steps)</div>
-          <div className="mt-1 text-3xl font-black text-brand">{res.roundedSlabKg} kg</div>
-          <div className="mt-1 text-xs text-slate-700">Exact higher weight: {res.chargeableKg} kg · {res.cft} CFT</div>
+          <div className="text-xs font-bold text-accent-dark">{calcMode === "courier" ? "Courier Billed Slab (500g steps)" : `Transport CFT (${kgPerCft} kg/CFT)`}</div>
+          <div className="mt-1 text-3xl font-black text-brand">{totals.chargeableKg} kg</div>
+          <div className="mt-1 text-xs text-slate-700">Volume: {totals.cftTotal} CFT</div>
         </div>
         <div className="rounded-2xl bg-brand p-4 text-white">
-          <div className="text-xs font-bold text-slate-300">Total Chargeable ({boxes} boxes)</div>
-          <div className="mt-1 text-3xl font-black text-accent">{res.totalChargeableKg} kg</div>
+          <div className="text-xs font-bold text-slate-300">Chargeable Total ({rows.reduce((s, r) => s + r.boxes, 0)} boxes)</div>
+          <div className="mt-1 text-3xl font-black text-accent">{totals.chargeableKg} kg</div>
           <div className="mt-1 text-xs text-slate-300">
-            {res.volKg > res.deadKg ? "Warning: Volumetric weight exceeds actual scale weight — trim box void!" : "Good: Dead weight dominates (no dimensional penalty)."}
+            {totals.volKg > totals.deadKg ? "Warning: Volumetric weight exceeds actual scale weight — trim box void!" : "Good: Dead weight dominates (no dimensional penalty)."}
           </div>
         </div>
       </div>
@@ -2417,15 +2579,38 @@ export const CodConfirmationTool: React.FC = () => {
  * 13. EXPORT COST & PRICE CALCULATOR
  * ========================================================================= */
 export const ExportCostCalculatorTool: React.FC = () => {
-  const [costInr, setCostInr] = useState(450);
-  const [pkgInr, setPkgInr] = useState(45);
+  const [countryCode, setCountryCode] = useState("US");
+  const [weightG, setWeightG] = useState(300);
+  const [postService, setPostService] = useState<"itps" | "ems">("itps");
+  const [costInr, setCostInr] = useState(400);
+  const [pkgInr, setPkgInr] = useState(30);
   const [currency, setCurrency] = useState<"USD" | "GBP" | "EUR" | "AED">("USD");
-  const rates = { USD: 85.5, GBP: 108.0, EUR: 92.5, AED: 23.3 };
-  const [fx, setFx] = useState(rates.USD);
-  const [intlCourierInr, setIntlCourierInr] = useState(1150);
-  const [dutyPct, setDutyPct] = useState(10);
+  const rates = { USD: 92.5, GBP: 117.5, EUR: 99.5, AED: 25.2 };
+  const [fx, setFx] = useState(92.5);
+  const [intlCourierInr, setIntlCourierInr] = useState(679);
+  const [dutyPct, setDutyPct] = useState(0);
   const [marketplaceFeePct, setMarketplaceFeePct] = useState(15);
-  const [desiredProfitInr, setDesiredProfitInr] = useState(400);
+  const [desiredProfitPct, setDesiredProfitPct] = useState(20);
+
+  const computePostRate = (code: string, wt: number, svc: "itps" | "ems") => {
+    const t = EXPORT_COUNTRY_TARIFFS.find((x) => x.code === code) || EXPORT_COUNTRY_TARIFFS[0];
+    if (svc === "itps") {
+      const steps50g = Math.max(0, Math.ceil((Math.max(50, wt) - 50) / 50));
+      return Math.round((t.itpsBaseInr + steps50g * t.itpsAdd50gInr) * 1.0);
+    }
+    const steps500g = Math.max(0, Math.ceil((Math.max(250, wt) - 500) / 500));
+    return Math.round((t.emsBaseInr + steps500g * t.emsAdd500gInr) * 1.18);
+  };
+
+  const applyTariff = (code: string, wt: number, svc: "itps" | "ems") => {
+    const t = EXPORT_COUNTRY_TARIFFS.find((x) => x.code === code) || EXPORT_COUNTRY_TARIFFS[0];
+    setCountryCode(t.code);
+    setWeightG(wt);
+    setPostService(svc);
+    setCurrency(t.currency);
+    setFx(t.fx);
+    setIntlCourierInr(computePostRate(t.code, wt, svc));
+  };
 
   const changeCurr = (c: typeof currency) => {
     setCurrency(c);
@@ -2434,14 +2619,34 @@ export const ExportCostCalculatorTool: React.FC = () => {
 
   const safeFx = fx > 0 ? fx : 1;
   const baseCost = Math.max(0, costInr) + Math.max(0, pkgInr) + Math.max(0, intlCourierInr);
-  const denom = Math.max(0.15, 1 - (Math.max(0, dutyPct) + Math.max(0, marketplaceFeePct)) / 100);
-  const sellInr = (baseCost + Math.max(0, desiredProfitInr)) / denom;
+  const denom = Math.max(0.15, 1 - (Math.max(0, dutyPct) + Math.max(0, marketplaceFeePct) + Math.max(0, desiredProfitPct)) / 100);
+  const sellInr = baseCost / denom;
   const sellFx = round2(sellInr / safeFx);
-  const roiPct = baseCost > 0 ? round2((Math.max(0, desiredProfitInr) / baseCost) * 100) : 0;
+  const netProfitInr = round2((sellInr * Math.max(0, desiredProfitPct)) / 100);
+  const roiPct = baseCost > 0 ? round2((netProfitInr / baseCost) * 100) : 0;
 
   return (
     <div className="grid gap-5 lg:grid-cols-12">
       <div className="card space-y-3 p-5 lg:col-span-5">
+        <div className="grid grid-cols-3 gap-2">
+          <div>
+            <label className="label">Destination</label>
+            <select className="input text-xs" value={countryCode} onChange={(e) => applyTariff(e.target.value, weightG, postService)}>
+              {EXPORT_COUNTRY_TARIFFS.map((t) => <option key={t.code} value={t.code}>{t.code} — {t.name.split(" ")[0]}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label">Weight (g)</label>
+            <input type="number" min={50} step={50} className="input text-xs" value={weightG} onChange={(e) => applyTariff(countryCode, Number(e.target.value), postService)} />
+          </div>
+          <div>
+            <label className="label">India Post Plan</label>
+            <select className="input text-xs" value={postService} onChange={(e) => applyTariff(countryCode, weightG, e.target.value as "itps" | "ems")}>
+              <option value="itps">ITPS Tracked Packet</option>
+              <option value="ems">Speed Post EMS</option>
+            </select>
+          </div>
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label">Target Currency</label>
@@ -2456,12 +2661,10 @@ export const ExportCostCalculatorTool: React.FC = () => {
             <label className="label">FX Rate (₹ per 1 {currency})</label>
             <input type="number" step="0.1" className="input" value={fx} onChange={(e) => setFx(Number(e.target.value))} />
           </div>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
           <div><label className="label">Product Cost (₹)</label><input type="number" className="input" value={costInr} onChange={(e) => setCostInr(Number(e.target.value))} /></div>
           <div><label className="label">Export Packaging (₹)</label><input type="number" className="input" value={pkgInr} onChange={(e) => setPkgInr(Number(e.target.value))} /></div>
           <div><label className="label">Intl Courier Freight (₹)</label><input type="number" className="input" value={intlCourierInr} onChange={(e) => setIntlCourierInr(Number(e.target.value))} /></div>
-          <div><label className="label">Desired Net Profit (₹)</label><input type="number" className="input" value={desiredProfitInr} onChange={(e) => setDesiredProfitInr(Number(e.target.value))} /></div>
+          <div><label className="label">Target Net Profit Margin (%)</label><input type="number" className="input" value={desiredProfitPct} onChange={(e) => setDesiredProfitPct(Number(e.target.value))} /></div>
           <div><label className="label">Import Duty / Tax (%)</label><input type="number" className="input" value={dutyPct} onChange={(e) => setDutyPct(Number(e.target.value))} /></div>
           <div><label className="label">Etsy / Amazon Global Fee (%)</label><input type="number" className="input" value={marketplaceFeePct} onChange={(e) => setMarketplaceFeePct(Number(e.target.value))} /></div>
         </div>
@@ -2469,18 +2672,18 @@ export const ExportCostCalculatorTool: React.FC = () => {
 
       <div className="card grid gap-4 p-5 sm:grid-cols-2 lg:col-span-7">
         <div className="rounded-2xl bg-brand p-5 text-white">
-          <div className="text-xs font-bold uppercase text-slate-300">Recommended Listing Price</div>
+          <div className="text-xs font-bold uppercase text-slate-300">Recommended Listing Price (Free Shipping)</div>
           <div className="mt-1 text-4xl font-black text-accent">{currency} {sellFx}</div>
-          <div className="mt-1 text-xs text-slate-300">Equivalent INR: ₹{round2(sellInr).toLocaleString("en-IN")}</div>
+          <div className="mt-1 text-xs text-slate-300">Equivalent INR: ₹{Math.round(sellInr).toLocaleString("en-IN")}</div>
         </div>
         <div className="rounded-2xl bg-soft p-5">
           <div className="text-xs font-bold uppercase text-muted">Break-Even Export Price</div>
-          <div className="mt-1 text-3xl font-black text-brand">{currency} {round2(baseCost / denom / safeFx)}</div>
-          <div className="mt-1 text-xs text-slate-600">Net Outlay per Unit: ₹{baseCost.toLocaleString("en-IN")}</div>
+          <div className="mt-1 text-3xl font-black text-brand">{currency} {round2(baseCost / Math.max(0.15, 1 - (dutyPct + marketplaceFeePct) / 100) / safeFx)}</div>
+          <div className="mt-1 text-xs text-slate-600">Net Outlay per Unit: ₹{baseCost.toLocaleString("en-IN")} ({postService.toUpperCase()} ₹{intlCourierInr})</div>
         </div>
         <div className="rounded-2xl bg-emerald-50 p-5 sm:col-span-2">
-          <div className="text-xs font-bold text-emerald-800">Estimated Return on Export Spend</div>
-          <div className="mt-1 text-2xl font-black text-emerald-900">₹{desiredProfitInr} Net Profit ({roiPct}% ROI)</div>
+          <div className="text-xs font-bold text-emerald-800">Estimated Profit per Export Parcel ({desiredProfitPct}% margin)</div>
+          <div className="mt-1 text-2xl font-black text-emerald-900">₹{netProfitInr.toLocaleString("en-IN")} Net Profit ({roiPct}% ROI on spend)</div>
         </div>
       </div>
     </div>

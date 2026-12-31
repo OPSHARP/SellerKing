@@ -7,6 +7,7 @@ import {
   calcReturnLoss,
   calcRoas,
   round2,
+  type MarketplaceRateOverride,
 } from "../engines/calculators";
 import { downloadWordHtml, escapeHtml, exportSheetsToXlsx, readSpreadsheetFile } from "../engines/csvXlsx";
 import { loadSellerProfile, saveSellerProfile } from "../engines/sellerProfile";
@@ -272,6 +273,29 @@ export const PaymentReconciliationTool: React.FC = () => {
  * 33. ECOMMERCE PRICE & PROFIT CALCULATOR INDIA
  * ========================================================================= */
 export const MarketplaceProfitCalculatorTool: React.FC = () => {
+  const [ratePreset, setRatePreset] = useState<"realistic" | "markrtd" | "custom">("realistic");
+  const [showRateEditor, setShowRateEditor] = useState(false);
+  const [rateCards, setRateCards] = useState<Record<"Amazon.in" | "Flipkart" | "Meesho", MarketplaceRateOverride>>({
+    "Amazon.in": { refPct: 12, otherPct: 0, closingFee: 25, shipBase: 68, shipAdd: 28, revShip: 110, fwdLossPct: 50 },
+    Flipkart: { refPct: 13, otherPct: 0, closingFee: 20, shipBase: 64, shipAdd: 26, revShip: 115, fwdLossPct: 50 },
+    Meesho: { refPct: 0, otherPct: 0, closingFee: 0, shipBase: 69, shipAdd: 25, revShip: 125, fwdLossPct: 50 },
+  });
+  const applyRatePreset = (preset: "realistic" | "markrtd") => {
+    setRatePreset(preset);
+    if (preset === "markrtd") {
+      setRateCards({
+        "Amazon.in": { refPct: 5, otherPct: 5, closingFee: 0, shipBase: 70, shipAdd: 25, revShip: 142, fwdLossPct: 0 },
+        Flipkart: { refPct: 5, otherPct: 5, closingFee: 0, shipBase: 70, shipAdd: 25, revShip: 142, fwdLossPct: 0 },
+        Meesho: { refPct: 0, otherPct: 0, closingFee: 0, shipBase: 70, shipAdd: 30, revShip: 142, fwdLossPct: 0 },
+      });
+    } else {
+      setRateCards({
+        "Amazon.in": { refPct: 12, otherPct: 0, closingFee: 25, shipBase: 68, shipAdd: 28, revShip: 110, fwdLossPct: 50 },
+        Flipkart: { refPct: 13, otherPct: 0, closingFee: 20, shipBase: 64, shipAdd: 26, revShip: 115, fwdLossPct: 50 },
+        Meesho: { refPct: 0, otherPct: 0, closingFee: 0, shipBase: 69, shipAdd: 25, revShip: 125, fwdLossPct: 50 },
+      });
+    }
+  };
   const [purchaseInclGst, setPurchaseInclGst] = useState(250);
   const [gstPct, setGstPct] = useState(5);
   const [weightGrams, setWeightGrams] = useState(420);
@@ -302,36 +326,89 @@ export const MarketplaceProfitCalculatorTool: React.FC = () => {
         returnPct,
         rtoPct,
         rtoPkgLoss,
+        rateCards,
       }),
-    [purchaseInclGst, gstPct, weightGrams, packagingCost, lengthCm, breadthCm, heightCm, desiredProfit, customSellingPrice, adsMiscPct, returnPct, rtoPct, rtoPkgLoss],
+    [purchaseInclGst, gstPct, weightGrams, packagingCost, lengthCm, breadthCm, heightCm, desiredProfit, customSellingPrice, adsMiscPct, returnPct, rtoPct, rtoPkgLoss, rateCards],
   );
 
   return (
     <div className="space-y-5">
       <div className="card space-y-3 p-5">
-        <div className="flex flex-wrap items-center gap-2 text-xs border-b border-line pb-3">
-          <span className="font-bold text-muted">Category Commission Presets:</span>
-          {[
-            { label: "Apparel / Kurti (5% GST)", gst: 5, wt: 340, pkg: 14, ret: 14 },
-            { label: "Home & Kitchen (18% GST)", gst: 18, wt: 650, pkg: 24, ret: 8 },
-            { label: "Electronics / Audio (18% GST)", gst: 18, wt: 280, pkg: 18, ret: 10 },
-            { label: "Beauty & Skincare (18% GST)", gst: 18, wt: 220, pkg: 16, ret: 6 },
-          ].map((p) => (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-line pb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-bold text-muted">Category Presets:</span>
+            {[
+              { label: "Apparel / Kurti (5% GST)", gst: 5, wt: 340, pkg: 14, ret: 14 },
+              { label: "Home & Kitchen (18% GST)", gst: 18, wt: 650, pkg: 24, ret: 8 },
+              { label: "Electronics / Audio (18% GST)", gst: 18, wt: 280, pkg: 18, ret: 10 },
+              { label: "Beauty & Skincare (18% GST)", gst: 18, wt: 220, pkg: 16, ret: 6 },
+            ].map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => {
+                  setGstPct(p.gst);
+                  setWeightGrams(p.wt);
+                  setPackagingCost(p.pkg);
+                  setReturnPct(p.ret);
+                }}
+                className="btn btn-ghost py-1 text-xs"
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
-              key={p.label}
               type="button"
-              onClick={() => {
-                setGstPct(p.gst);
-                setWeightGrams(p.wt);
-                setPackagingCost(p.pkg);
-                setReturnPct(p.ret);
-              }}
-              className="btn btn-ghost py-1 text-xs"
+              onClick={() => applyRatePreset("realistic")}
+              className={`btn py-1 text-[11px] ${ratePreset === "realistic" ? "btn-primary" : "btn-ghost"}`}
             >
-              {p.label}
+              Full Slab Rates
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => applyRatePreset("markrtd")}
+              className={`btn py-1 text-[11px] ${ratePreset === "markrtd" ? "btn-primary" : "btn-ghost"}`}
+            >
+              MarkRTD Rate Card (5%+5% / ₹70)
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowRateEditor((v) => !v)}
+              className="btn btn-ghost py-1 text-[11px]"
+            >
+              {showRateEditor ? "Hide Rate Card" : "Edit Rate Card"}
+            </button>
+          </div>
         </div>
+        {showRateEditor && (
+          <div className="grid gap-3 rounded-2xl border border-line bg-soft/60 p-3 text-xs md:grid-cols-3">
+            {(["Amazon.in", "Flipkart", "Meesho"] as const).map((mk) => (
+              <div key={mk} className="space-y-2 rounded-xl bg-white p-3">
+                <div className="font-extrabold text-brand">{mk} Rate Card</div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-bold text-muted">Commission %</label>
+                    <input type="number" className="input py-1 text-xs" value={rateCards[mk].refPct ?? 0} onChange={(e) => { setRatePreset("custom"); setRateCards((p) => ({ ...p, [mk]: { ...p[mk], refPct: Number(e.target.value) } })); }} />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-muted">Other Fee %</label>
+                    <input type="number" className="input py-1 text-xs" value={rateCards[mk].otherPct ?? 0} onChange={(e) => { setRatePreset("custom"); setRateCards((p) => ({ ...p, [mk]: { ...p[mk], otherPct: Number(e.target.value) } })); }} />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-muted">Fixed/Closing ₹</label>
+                    <input type="number" className="input py-1 text-xs" value={rateCards[mk].closingFee ?? 0} onChange={(e) => { setRatePreset("custom"); setRateCards((p) => ({ ...p, [mk]: { ...p[mk], closingFee: Number(e.target.value) } })); }} />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-muted">Ship 500g Base ₹</label>
+                    <input type="number" className="input py-1 text-xs" value={rateCards[mk].shipBase ?? 70} onChange={(e) => { setRatePreset("custom"); setRateCards((p) => ({ ...p, [mk]: { ...p[mk], shipBase: Number(e.target.value) } })); }} />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <div><label className="label">Purchase Cost ₹ (incl GST)</label><input type="number" className="input" value={purchaseInclGst} onChange={(e) => setPurchaseInclGst(Number(e.target.value))} /></div>
         <div><label className="label">Product GST %</label><select className="input" value={gstPct} onChange={(e) => setGstPct(Number(e.target.value))}>{[0, 3, 5, 12, 18, 28].map((g) => <option key={g} value={g}>{g}%</option>)}</select></div>
@@ -368,7 +445,10 @@ export const MarketplaceProfitCalculatorTool: React.FC = () => {
               </div>
             </div>
             <dl className="space-y-1.5 text-xs">
+              <div className="flex justify-between"><dt className="text-muted">Lowest SP for Target Profit</dt><dd className="font-bold text-brand">{Number.isFinite(q.lowestPriceForGoal) ? `₹${q.lowestPriceForGoal}` : "N/A"}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Break-Even Price (0 profit)</dt><dd className="font-bold text-rose-700">{Number.isFinite(q.breakEvenPrice) ? `₹${q.breakEvenPrice}` : "Impossible (100%+ Ret/RTO)"}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Gross Bank Settlement</dt><dd className="font-bold text-emerald-700">₹{q.grossSettlement}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Commission + Other Fees</dt><dd className="font-bold">₹{round2(q.commissionAmt + q.otherFeeAmt)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Forward Shipping Fee</dt><dd className="font-bold">₹{q.shippingFee}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Return &amp; RTO Drain / Delivered</dt><dd className="font-bold text-amber-800">{Number.isFinite(q.returnDrainPerDelivered) ? `₹${q.returnDrainPerDelivered}` : "∞ (100% loss)"}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Output GST (on SP)</dt><dd className="font-bold">₹{q.outputGst}</dd></div>
@@ -704,20 +784,37 @@ export const WeightDisputeCheckerTool: React.FC = () => {
  * 38. ROI / ROAS CALCULATOR
  * ========================================================================= */
 export const RoasCalculatorTool: React.FC = () => {
+  const [inputMode, setInputMode] = useState<"roas" | "spend_sales">("roas");
   const [roas, setRoas] = useState(4.5);
+  const [adSpend, setAdSpend] = useState(2000);
+  const [adSales, setAdSales] = useState(9000);
   const [sellingPrice, setSellingPrice] = useState(699);
   const [landedCost, setLandedCost] = useState(390);
-  const [returnPct, setReturnPct] = useState(10);
+  const [returnPct, setReturnPct] = useState(0);
 
-  const res = useMemo(() => calcRoas(roas, sellingPrice, landedCost, returnPct), [roas, sellingPrice, landedCost, returnPct]);
+  const effectiveRoas = inputMode === "spend_sales" ? (adSpend > 0 ? adSales / adSpend : 0) : roas;
+  const acosPct = effectiveRoas > 0 ? round2(100 / effectiveRoas) : 0;
+  const res = useMemo(() => calcRoas(effectiveRoas, sellingPrice, landedCost, returnPct), [effectiveRoas, sellingPrice, landedCost, returnPct]);
+  const maxAdSpendBreakEven = Number.isFinite(res.breakEvenRoas) && inputMode === "spend_sales" ? round2(adSales / res.breakEvenRoas) : 0;
 
   return (
     <div className="grid gap-5 lg:grid-cols-12">
       <div className="card space-y-3 p-5 lg:col-span-5">
-        <div><label className="label">Campaign ROAS (e.g. 4.5 = ₹4.5 sale / ₹1 ad)</label><input type="number" step="0.1" className="input" value={roas} onChange={(e) => setRoas(Number(e.target.value))} /></div>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => setInputMode("roas")} className={`btn py-1.5 text-xs ${inputMode === "roas" ? "btn-primary" : "btn-ghost"}`}>ROAS / ROI I Got</button>
+          <button type="button" onClick={() => setInputMode("spend_sales")} className={`btn py-1.5 text-xs ${inputMode === "spend_sales" ? "btn-primary" : "btn-ghost"}`}>Ad Spend &amp; Sales</button>
+        </div>
+        {inputMode === "roas" ? (
+          <div><label className="label">Campaign ROAS (e.g. 4.5 = ₹4.5 sale / ₹1 ad)</label><input type="number" step="0.1" className="input" value={roas} onChange={(e) => setRoas(Number(e.target.value))} /></div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className="label">Ad Spend (₹)</label><input type="number" className="input" value={adSpend} onChange={(e) => setAdSpend(Number(e.target.value))} /></div>
+            <div><label className="label">Sales From Ads (₹)</label><input type="number" className="input" value={adSales} onChange={(e) => setAdSales(Number(e.target.value))} /></div>
+          </div>
+        )}
         <div><label className="label">Product Selling Price (₹)</label><input type="number" className="input" value={sellingPrice} onChange={(e) => setSellingPrice(Number(e.target.value))} /></div>
         <div><label className="label">Total Landed Cost excl. Ads (₹ COGS+Ship+Fee+GST)</label><input type="number" className="input" value={landedCost} onChange={(e) => setLandedCost(Number(e.target.value))} /></div>
-        <div><label className="label">Return / RTO Loss %</label><input type="number" className="input" value={returnPct} onChange={(e) => setReturnPct(Number(e.target.value))} /></div>
+        <div><label className="label">Return / RTO Loss % (0 if none)</label><input type="number" className="input" value={returnPct} onChange={(e) => setReturnPct(Number(e.target.value))} /></div>
       </div>
 
       <div className="card grid gap-4 p-5 sm:grid-cols-2 lg:col-span-7">
@@ -729,7 +826,12 @@ export const RoasCalculatorTool: React.FC = () => {
         <div className="rounded-2xl bg-soft p-5">
           <div className="text-xs font-bold uppercase text-muted">Minimum Break-Even ROAS</div>
           <div className="mt-1 text-3xl font-black text-brand">{Number.isFinite(res.breakEvenRoas) ? `${res.breakEvenRoas}x` : "N/A"}</div>
-          <div className="mt-1 text-xs text-slate-600">Ad spend per order: ₹{Number.isFinite(res.adSpendPerOrder) ? res.adSpendPerOrder : "∞"}</div>
+          <div className="mt-1 text-xs text-slate-600">
+            Actual ROAS: {round2(effectiveRoas)}x · ACoS: {acosPct}% · Ad spend/order: ₹{Number.isFinite(res.adSpendPerOrder) ? res.adSpendPerOrder : "∞"}
+          </div>
+          {inputMode === "spend_sales" && (
+            <div className="mt-1 text-xs font-bold text-brand">Max break-even spend on ₹{adSales} sales: ₹{maxAdSpendBreakEven}</div>
+          )}
         </div>
       </div>
     </div>
@@ -746,17 +848,23 @@ export const GarmentCostingTool: React.FC = () => {
   const [cmt, setCmt] = useState(95);
   const [trims, setTrims] = useState(28);
   const [finishing, setFinishing] = useState(22);
+  const [sampleSetupCost, setSampleSetupCost] = useState(0);
   const [overheadPct, setOverheadPct] = useState(8);
   const [marginPct, setMarginPct] = useState(25);
+  const [marginBasis, setMarginBasis] = useState<"markup" | "selling">("markup");
   const [batchQty, setBatchQty] = useState(250);
 
   const safeQty = Math.max(1, batchQty);
-  const safeMargin = Math.max(0, marginPct);
+  const safeMargin = Math.max(0, Math.min(marginBasis === "selling" ? 95 : 500, marginPct));
   const fabricCost = round2(Math.max(0, fabricMeters) * Math.max(0, fabricRate));
-  const primeCost = fabricCost + Math.max(0, cmt) + Math.max(0, trims) + Math.max(0, finishing);
+  const oneTimePerPc = Math.max(0, sampleSetupCost) / safeQty;
+  const primeCost = fabricCost + Math.max(0, cmt) + Math.max(0, trims) + Math.max(0, finishing) + oneTimePerPc;
   const overhead = round2((primeCost * Math.max(0, overheadPct)) / 100);
   const totalUnitCost = round2(primeCost + overhead);
-  const wholesalePrice = round2(totalUnitCost * (1 + safeMargin / 100));
+  const wholesalePrice =
+    marginBasis === "selling"
+      ? round2(totalUnitCost / Math.max(0.05, 1 - safeMargin / 100))
+      : round2(totalUnitCost * (1 + safeMargin / 100));
   const batchProfit = round2((wholesalePrice - totalUnitCost) * safeQty);
 
   return (
@@ -769,9 +877,17 @@ export const GarmentCostingTool: React.FC = () => {
           <div><label className="label">Cut-Make-Trim (CMT) ₹</label><input type="number" className="input" value={cmt} onChange={(e) => setCmt(Number(e.target.value))} /></div>
           <div><label className="label">Trims / Buttons / Lace ₹</label><input type="number" className="input" value={trims} onChange={(e) => setTrims(Number(e.target.value))} /></div>
           <div><label className="label">Finishing / Iron / Polybag ₹</label><input type="number" className="input" value={finishing} onChange={(e) => setFinishing(Number(e.target.value))} /></div>
-          <div><label className="label">Factory Overhead %</label><input type="number" className="input" value={overheadPct} onChange={(e) => setOverheadPct(Number(e.target.value))} /></div>
+          <div><label className="label">Pattern / Sample Setup (₹ once)</label><input type="number" className="input" value={sampleSetupCost} onChange={(e) => setSampleSetupCost(Number(e.target.value))} /></div>
+          <div><label className="label">Factory Overhead &amp; Wastage %</label><input type="number" className="input" value={overheadPct} onChange={(e) => setOverheadPct(Number(e.target.value))} /></div>
           <div><label className="label">Batch Quantity (pcs)</label><input type="number" min={1} className="input" value={batchQty} onChange={(e) => setBatchQty(Number(e.target.value))} /></div>
-          <div><label className="label">Target Markup on Cost %</label><input type="number" min={0} className="input" value={marginPct} onChange={(e) => setMarginPct(Number(e.target.value))} /></div>
+          <div>
+            <label className="label">Profit Mode</label>
+            <select className="input text-xs" value={marginBasis} onChange={(e) => setMarginBasis(e.target.value as "markup" | "selling")}>
+              <option value="markup">Markup on Cost %</option>
+              <option value="selling">% of Selling Price (MarkRTD)</option>
+            </select>
+          </div>
+          <div><label className="label">{marginBasis === "selling" ? "Profit % of Selling Price" : "Target Markup on Cost %"}</label><input type="number" min={0} className="input" value={marginPct} onChange={(e) => setMarginPct(Number(e.target.value))} /></div>
         </div>
         <div className="flex gap-2">
           <button
@@ -884,14 +1000,15 @@ export const ChinaImportDutyTool: React.FC = () => {
   const [unitFob, setUnitFob] = useState(3.2);
   const [qty, setQty] = useState(500);
   const [freightInr, setFreightInr] = useState(28000);
+  const [insurancePct, setInsurancePct] = useState(1.125);
   const [bcdPct, setBcdPct] = useState(20);
   const [igstPct, setIgstPct] = useState(18);
   const [chaPortInr, setChaPortInr] = useState(16000);
   const [claimItc, setClaimItc] = useState(true);
 
   const res = useMemo(
-    () => calcChinaImport({ unitFob, currency, fxRate, qty, freightInr, bcdPct, igstPct, chaPortInr, claimItc }),
-    [unitFob, currency, fxRate, qty, freightInr, bcdPct, igstPct, chaPortInr, claimItc],
+    () => calcChinaImport({ unitFob, currency, fxRate, qty, freightInr, insurancePct, bcdPct, igstPct, chaPortInr, claimItc }),
+    [unitFob, currency, fxRate, qty, freightInr, insurancePct, bcdPct, igstPct, chaPortInr, claimItc],
   );
 
   return (
@@ -935,6 +1052,7 @@ export const ChinaImportDutyTool: React.FC = () => {
           <div><label className="label">Unit FOB Price ({currency})</label><input type="number" step="0.1" className="input" value={unitFob} onChange={(e) => setUnitFob(Number(e.target.value))} /></div>
           <div><label className="label">Import Quantity</label><input type="number" className="input" value={qty} onChange={(e) => setQty(Number(e.target.value))} /></div>
           <div><label className="label">Sea/Air Freight (₹)</label><input type="number" className="input" value={freightInr} onChange={(e) => setFreightInr(Number(e.target.value))} /></div>
+          <div><label className="label">Customs Insurance (% FOB, std 1.125%)</label><input type="number" step="0.125" className="input" value={insurancePct} onChange={(e) => setInsurancePct(Number(e.target.value))} /></div>
           <div><label className="label">CHA + Port Clearance (₹)</label><input type="number" className="input" value={chaPortInr} onChange={(e) => setChaPortInr(Number(e.target.value))} /></div>
           <div><label className="label">Basic Customs Duty (BCD %)</label><input type="number" className="input" value={bcdPct} onChange={(e) => setBcdPct(Number(e.target.value))} /></div>
           <div><label className="label">Import IGST %</label><input type="number" className="input" value={igstPct} onChange={(e) => setIgstPct(Number(e.target.value))} /></div>
@@ -958,7 +1076,8 @@ export const ChinaImportDutyTool: React.FC = () => {
             <div className="mt-1 text-xs text-slate-600">FOB Value: ₹{res.fobTotalInr.toLocaleString("en-IN")}</div>
           </div>
         </div>
-        <dl className="grid gap-2 rounded-2xl border border-line p-4 text-xs sm:grid-cols-3">
+        <dl className="grid gap-2 rounded-2xl border border-line p-4 text-xs sm:grid-cols-4">
+          <div><dt className="text-muted">CIF Value (incl. Ins ₹{res.insurance})</dt><dd className="font-black text-brand">₹{res.cifValue.toLocaleString("en-IN")}</dd></div>
           <div><dt className="text-muted">Basic Customs Duty (BCD)</dt><dd className="font-black text-brand">₹{res.bcd.toLocaleString("en-IN")}</dd></div>
           <div><dt className="text-muted">10% Social Welfare (SWS)</dt><dd className="font-black text-brand">₹{res.sws.toLocaleString("en-IN")}</dd></div>
           <div><dt className="text-muted">Customs IGST ({igstPct}%)</dt><dd className="font-black text-emerald-700">₹{res.igst.toLocaleString("en-IN")}</dd></div>

@@ -140,3 +140,47 @@ export const WAREHOUSE_HUBS = [
   { city: "Kolkata", zonePrefix: ["7", "8"], lat: 22.57, lon: 88.36, region: "East" },
   { city: "Lucknow / Kanpur", zonePrefix: ["2"], lat: 26.85, lon: 80.95, region: "North-East UP" },
 ];
+
+export interface FlipkartSecurityBagSpec {
+  code: string;
+  wIn: number;
+  lIn: number;
+  note: string;
+}
+
+export const FLIPKART_SECURITY_BAGS: FlipkartSecurityBagSpec[] = [
+  { code: "SB0", wIn: 6, lIn: 7, note: "Jewellery, watches, small cables" },
+  { code: "SB1", wIn: 8.5, lIn: 11, note: "Cosmetics, phone covers, tops" },
+  { code: "SB1.5", wIn: 5, lIn: 20, note: "Long umbrella, bottle, posters" },
+  { code: "SB2", wIn: 10, lIn: 13, note: "Single kurti, tee, book, wallet" },
+  { code: "SB2.5", wIn: 5, lIn: 27, note: "Rolled poster / tripod sleeve" },
+  { code: "SB3", wIn: 12.5, lIn: 15, note: "Kurtis, shirts, slim shoe box" },
+  { code: "SB3.5", wIn: 14, lIn: 18, note: "Sarees, jeans, bedsheet, hoodie" },
+  { code: "SB4", wIn: 16, lIn: 20, note: "Double kurti combo, footwear box" },
+  { code: "SB5", wIn: 20, lIn: 23, note: "Quilts, heavy winter wear, bulk" },
+  { code: "SB6", wIn: 25, lIn: 28, note: "Large ethnic sets & cushions" },
+  { code: "SB7", wIn: 7, lIn: 25, note: "Bats, rods, long home hardware" },
+  { code: "SB8", wIn: 12.5, lIn: 18, note: "Tall apparel box & multi-pack" },
+];
+
+export interface ExportCountryTariff {
+  code: string;
+  name: string;
+  currency: "USD" | "GBP" | "EUR" | "AED";
+  fx: number;
+  itpsBaseInr: number;
+  itpsAdd50gInr: number;
+  emsBaseInr: number;
+  emsAdd500gInr: number;
+}
+
+export const EXPORT_COUNTRY_TARIFFS: ExportCountryTariff[] = [
+  { code: "US", name: "United States (amazon.com / Etsy)", currency: "USD", fx: 92.5, itpsBaseInr: 499, itpsAdd50gInr: 45, emsBaseInr: 1970, emsAdd500gInr: 680 },
+  { code: "GB", name: "United Kingdom (amazon.co.uk)", currency: "GBP", fx: 117.5, itpsBaseInr: 445, itpsAdd50gInr: 36, emsBaseInr: 1680, emsAdd500gInr: 540 },
+  { code: "DE", name: "Germany & EU (amazon.de)", currency: "EUR", fx: 99.5, itpsBaseInr: 455, itpsAdd50gInr: 38, emsBaseInr: 1720, emsAdd500gInr: 560 },
+  { code: "AE", name: "United Arab Emirates (amazon.ae)", currency: "AED", fx: 25.2, itpsBaseInr: 365, itpsAdd50gInr: 28, emsBaseInr: 1320, emsAdd500gInr: 410 },
+  { code: "CA", name: "Canada (amazon.ca)", currency: "USD", fx: 92.5, itpsBaseInr: 490, itpsAdd50gInr: 44, emsBaseInr: 1940, emsAdd500gInr: 660 },
+  { code: "AU", name: "Australia (amazon.com.au)", currency: "USD", fx: 92.5, itpsBaseInr: 465, itpsAdd50gInr: 40, emsBaseInr: 1790, emsAdd500gInr: 590 },
+  { code: "SG", name: "Singapore (amazon.sg)", currency: "USD", fx: 92.5, itpsBaseInr: 350, itpsAdd50gInr: 25, emsBaseInr: 1210, emsAdd500gInr: 360 },
+];
+

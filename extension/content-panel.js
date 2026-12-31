@@ -259,8 +259,36 @@
 
     const meta = document.createElement("div");
     meta.style.cssText = "background:#f8fafc;border-radius:10px;padding:8px;margin-bottom:8px;font-size:11px;line-height:1.45;";
-    meta.textContent = `${filledCount > 0 ? `✓ Autofilled ${filledCount} fields · ` : ""}Title: ${titleLen}/150 chars${details.price ? ` · ₹${details.price}` : ""}${details.bsr ? ` · BSR #${details.bsr}` : ""}${scan.count ? ` · ${scan.count} cards (Avg ₹${scan.avgPrice})` : ""}`;
+    const avgRating = scan.rows.length
+      ? (scan.rows.reduce((s, r) => s + (r.rating || 4.1), 0) / scan.rows.length).toFixed(1)
+      : "";
+    const fbaPct = scan.rows.length
+      ? Math.round((scan.rows.filter((r) => r.isFba).length / scan.rows.length) * 100)
+      : 0;
+    meta.textContent = `${filledCount > 0 ? `✓ Autofilled ${filledCount} fields · ` : ""}Title: ${titleLen}/150 chars${details.price ? ` · ₹${details.price}` : ""}${details.bsr ? ` · BSR #${details.bsr}` : ""}${scan.count ? ` · ${scan.count} cards · Avg ₹${scan.avgPrice} · ${scan.totalSales.toLocaleString()} units/mo · ★${avgRating} · FBA ${fbaPct}%` : ""}`;
     drawer.appendChild(meta);
+
+    if (scan.rows.length > 0) {
+      const csvBtn = document.createElement("button");
+      csvBtn.textContent = `⬇ Export ${scan.count} Page Items (CSV)`;
+      csvBtn.style.cssText = "width:100%;padding:7px;background:#047857;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;margin-bottom:6px;font-size:12px;line-height:1.3;min-height:0;box-sizing:border-box;text-transform:none;";
+      csvBtn.onclick = () => {
+        const csv = [
+          "ASIN,Title,Price,Rating,Reviews,EstMonthlyUnits,EstMonthlyRevenue,OppScore,Fulfillment",
+          ...scan.rows.map((r) =>
+            [r.asin, `"${r.title.replace(/"/g, '""')}"`, r.price, r.rating, r.reviews, r.estMonthlyUnits, r.estRevenue, r.oppScore, r.isFba ? "FBA" : "FBM"].join(","),
+          ),
+        ].join("\n");
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `sellerking-${host}-scan.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+      };
+      drawer.appendChild(csvBtn);
+    }
 
     if (tplList.length) {
       const sel = document.createElement("select");
@@ -297,6 +325,26 @@
       window.open(`${base}/tools/sales-decoder?${q.toString()}`, "_blank", "noopener");
     };
     drawer.appendChild(decBtn);
+
+    const supRow = document.createElement("div");
+    supRow.style.cssText = "display:flex;gap:6px;margin-bottom:6px;";
+    const indiamartBtn = document.createElement("button");
+    indiamartBtn.textContent = "🏭 IndiaMART";
+    indiamartBtn.style.cssText = "flex:1;padding:6px;background:#fff5f0;color:#9a3412;border:1px solid #fdba74;border-radius:8px;font-weight:700;cursor:pointer;font-size:11px;line-height:1.3;min-height:0;box-sizing:border-box;text-transform:none;";
+    indiamartBtn.onclick = () => {
+      const q = encodeURIComponent((details.title || "").split(/\s+/).slice(0, 4).join(" ") || "wholesale manufacturer");
+      window.open(`https://dir.indiamart.com/search.mp?ss=${q}`, "_blank", "noopener");
+    };
+    const alibabaBtn = document.createElement("button");
+    alibabaBtn.textContent = "🚢 Alibaba";
+    alibabaBtn.style.cssText = "flex:1;padding:6px;background:#fff5f0;color:#9a3412;border:1px solid #fdba74;border-radius:8px;font-weight:700;cursor:pointer;font-size:11px;line-height:1.3;min-height:0;box-sizing:border-box;text-transform:none;";
+    alibabaBtn.onclick = () => {
+      const q = encodeURIComponent((details.title || "").split(/\s+/).slice(0, 4).join(" ") || "oem supplier");
+      window.open(`https://www.alibaba.com/trade/search?SearchText=${q}`, "_blank", "noopener");
+    };
+    supRow.appendChild(indiamartBtn);
+    supRow.appendChild(alibabaBtn);
+    drawer.appendChild(supRow);
 
     const trendBtn = document.createElement("button");
     trendBtn.textContent = "🌍 Country Trending Products";

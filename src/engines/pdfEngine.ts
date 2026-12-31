@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb, degrees, type PDFFont, type PDFPage } from "pdf-lib";
+import { PDFDocument, PDFName, StandardFonts, rgb, degrees, type PDFFont, type PDFPage } from "pdf-lib";
 import * as pdfjsLib from "pdfjs-dist";
 import { downloadBlob } from "./csvXlsx";
 import { makeQrDataUrl } from "./barcodeQr";
@@ -462,6 +462,30 @@ export interface LabelCropOptions {
   customBox: LabelCropBox;
   excludedPageIds?: string[];
   pageRotations?: Record<string, number>;
+  pageRanges?: Record<string, string>;
+  pageOrderIds?: string[];
+  skuGroups?: Record<string, string>;
+  skuSortMode?: "az" | "za" | "most_orders" | "fewest_orders";
+  flaggedPlacement?: "usual" | "end";
+}
+
+export function parsePageRangeSpec(spec: string | undefined, maxPage: number): Set<number> | null {
+  const clean = (spec || "").trim();
+  if (!clean) return null;
+  const set = new Set<number>();
+  for (const part of clean.split(",")) {
+    const seg = part.trim();
+    const mRange = seg.match(/^(\d+)\s*-\s*(\d+)$/);
+    if (mRange) {
+      const a = Math.max(1, Number(mRange[1]));
+      const b = Math.min(maxPage, Number(mRange[2]));
+      for (let p = Math.min(a, b); p <= Math.max(a, b); p++) set.add(p);
+    } else if (/^\d+$/.test(seg)) {
+      const p = Number(seg);
+      if (p >= 1 && p <= maxPage) set.add(p);
+    }
+  }
+  return set.size ? set : null;
 }
 
 export interface LabelPageDetail {
@@ -816,8 +840,10 @@ export async function cropShippingLabelsPdf(
     const bytes = new Uint8Array(await file.arrayBuffer());
     const srcDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
     const metas = await extractPdfPages(bytes);
+    const allowedPages = parsePageRangeSpec(opts.pageRanges?.[file.name], srcDoc.getPageCount());
 
     for (let i = 0; i < srcDoc.getPageCount(); i++) {
+      if (allowedPages && !allowedPages.has(i + 1)) continue;
       const m: ExtractedPdfPage = metas[i] || {
         pageNumber: i + 1,
         text: "",
@@ -884,7 +910,40 @@ export async function cropShippingLabelsPdf(
     return idx >= 0 ? idx : COURIER_PRIORITY.length;
   };
 
-  const sortedAll = [...loaded].sort((a, b) => {
+  // Optional SKU group aliasing (LabelCropPro SKU groups)
+  const skuGroupMap: Record<string, string> = {};
+  if (opts.skuGroups) {
+    for (const [k, v] of Object.entries(opts.skuGroups)) {
+      skuGroupMap[k.trim().toUpperCase()] = v.trim();
+    }
+  }
+  const canonicalSku = (sku: string) => skuGroupMap[sku.trim().toUpperCase()] || sku;
+
+  const skuOrderCounts: Record<string, number> = {};
+  for (const ref of loaded) {
+    const cSku = canonicalSku(ref.meta.sku);
+    skuOrderCounts[cSku] = (skuOrderCounts[cSku] || 0) + 1;
+  }
+
+  const compareSkus = (skuA: string, skuB: string) => {
+    const cA = canonicalSku(skuA);
+    const cB = canonicalSku(skuB);
+    const mode = opts.skuSortMode || "az";
+    if (mode === "za") return naturalCollator.compare(cB, cA);
+    if (mode === "most_orders") return (skuOrderCounts[cB] || 0) - (skuOrderCounts[cA] || 0) || naturalCollator.compare(cA, cB);
+    if (mode === "fewest_orders") return (skuOrderCounts[cA] || 0) - (skuOrderCounts[cB] || 0) || naturalCollator.compare(cA, cB);
+    return naturalCollator.compare(cA, cB);
+  };
+
+  const isFlaggedRef = (ref: PageRef) => {
+    const k = ref.meta.buyerName && ref.meta.buyerPin ? `${ref.meta.buyerName.toLowerCase()}|${ref.meta.buyerPin}` : "";
+    return (k && (buyerKeyCounts[k] || 0) > 1) || ref.meta.multiQty;
+  };
+
+  let sortedAll = [...loaded].sort((a, b) => {
+    if (opts.flaggedPlacement === "end" && isFlaggedRef(a) !== isFlaggedRef(b)) {
+      return isFlaggedRef(a) ? 1 : -1;
+    }
     if (opts.multiLast && a.meta.multiQty !== b.meta.multiQty) {
       return a.meta.multiQty ? 1 : -1;
     }
@@ -892,26 +951,38 @@ export async function cropShippingLabelsPdf(
       case "courier":
         return getPriorityCourierRank(a.meta.courier) - getPriorityCourierRank(b.meta.courier) || naturalCollator.compare(a.meta.courier, b.meta.courier);
       case "sku":
-        return naturalCollator.compare(a.meta.sku, b.meta.sku) || naturalCollator.compare(a.meta.colour, b.meta.colour) || compareSizeLabels(a.meta.size, b.meta.size);
+        return compareSkus(a.meta.sku, b.meta.sku) || naturalCollator.compare(a.meta.colour, b.meta.colour) || compareSizeLabels(a.meta.size, b.meta.size);
       case "size":
-        return compareSizeLabels(a.meta.size, b.meta.size) || naturalCollator.compare(a.meta.sku, b.meta.sku);
+        return compareSizeLabels(a.meta.size, b.meta.size) || compareSkus(a.meta.sku, b.meta.sku);
       case "colour":
-        return naturalCollator.compare(a.meta.colour || "~", b.meta.colour || "~") || naturalCollator.compare(a.meta.sku, b.meta.sku);
+        return naturalCollator.compare(a.meta.colour || "~", b.meta.colour || "~") || compareSkus(a.meta.sku, b.meta.sku);
       case "account":
-        return naturalCollator.compare(a.meta.soldBy || "~", b.meta.soldBy || "~") || naturalCollator.compare(a.meta.sku, b.meta.sku);
+        return naturalCollator.compare(a.meta.soldBy || "~", b.meta.soldBy || "~") || compareSkus(a.meta.sku, b.meta.sku);
       case "ship_date":
-        return naturalCollator.compare(a.meta.shipDate || "~", b.meta.shipDate || "~") || naturalCollator.compare(a.meta.sku, b.meta.sku);
+        return naturalCollator.compare(a.meta.shipDate || "~", b.meta.shipDate || "~") || compareSkus(a.meta.sku, b.meta.sku);
       case "courier_sku":
         return (
           getPriorityCourierRank(a.meta.courier) - getPriorityCourierRank(b.meta.courier) ||
           naturalCollator.compare(a.meta.courier, b.meta.courier) ||
-          naturalCollator.compare(a.meta.sku, b.meta.sku) ||
+          compareSkus(a.meta.sku, b.meta.sku) ||
           compareSizeLabels(a.meta.size, b.meta.size)
         );
       default:
         return 0;
     }
   });
+
+  if (opts.pageOrderIds?.length) {
+    const byId = new Map<string, PageRef>();
+    for (const r of sortedAll) byId.set(r.pageId, r);
+    const reordered: PageRef[] = [];
+    for (const pid of opts.pageOrderIds) {
+      const baseId = pid.includes("::dup") ? pid.split("::dup")[0] : pid;
+      const hit = byId.get(baseId);
+      if (hit) reordered.push({ ...hit, pageId: pid });
+    }
+    if (reordered.length > 0) sortedAll = reordered;
+  }
 
   const activeRefs = sortedAll.filter((r) => !excludedSet.has(r.pageId));
 
@@ -935,7 +1006,7 @@ export async function cropShippingLabelsPdf(
     time: opts.captionFields?.time ?? true,
     shipDate: opts.captionFields?.shipDate ?? true,
   };
-  const captionScale = Math.max(1, Math.min(2.2, opts.captionScale ?? 1.2));
+  const captionScale = Math.max(1, Math.min(3.0, opts.captionScale ?? 1.2));
   const topMessage = (opts.topMessage || "").trim();
   const stamp = formatStampTimestamp();
 
@@ -1312,6 +1383,17 @@ export async function cropShippingLabelsPdf(
     await appendSummaryPdfPages(sDoc, pageDetails, couriers, accounts, sBold, sReg, stamp);
     summaryPdfBytes = await sDoc.save();
   }
+
+  // Exact print scale & tray selection viewer preferences (prevents shrink-to-fit label distortion)
+  try {
+    outPdf.catalog.set(
+      PDFName.of("ViewerPreferences"),
+      outPdf.context.obj({
+        PrintScaling: PDFName.of("None"),
+        ...(gridConfig ? { PickTrayByPDFSize: true } : {}),
+      }),
+    );
+  } catch {}
 
   return {
     labelPdf: await outPdf.save(),

@@ -492,9 +492,9 @@ export const MeeshoShippingReducerTool: React.FC = () => {
  * 73. MEESHO QUALITY SCORE CALCULATOR
  * ========================================================================= */
 export const MeeshoQualityScoreTool: React.FC = () => {
-  const [total, setTotal] = useState(140);
-  const [bad, setBad] = useState(19);
-  const [targetPct, setTargetPct] = useState(10);
+  const [total, setTotal] = useState(366);
+  const [bad, setBad] = useState(60);
+  const [targetPct, setTargetPct] = useState(15);
 
   const res = useMemo(() => calcMeeshoQuality(total, bad, targetPct), [total, bad, targetPct]);
 
@@ -503,22 +503,30 @@ export const MeeshoQualityScoreTool: React.FC = () => {
       <div className="card space-y-3 p-5 lg:col-span-5">
         <div><label className="label">Total Product Ratings</label><input type="number" className="input" value={total} onChange={(e) => setTotal(Number(e.target.value))} /></div>
         <div><label className="label">Total 1★ + 2★ Bad Ratings</label><input type="number" className="input" value={bad} onChange={(e) => setBad(Number(e.target.value))} /></div>
-        <div><label className="label">Target Green Zone Cutoff (%)</label><input type="number" className="input" value={targetPct} onChange={(e) => setTargetPct(Number(e.target.value))} /></div>
+        <div><label className="label">Target Green Zone Cutoff (Meesho = 15%)</label><input type="number" className="input" value={targetPct} onChange={(e) => setTargetPct(Number(e.target.value))} /></div>
+        <div className="rounded-xl bg-soft p-3 text-[11px] text-muted">
+          <strong>Meesho Bands:</strong> Green ≤15% (1.6× views) · Yellow 15–22% (1×) · Red 22–25% (0.6×) · Blocked &gt;25% (no views)
+        </div>
       </div>
 
       <div className="card flex flex-col justify-center p-6 lg:col-span-7">
         {!res.ok ? (
           <div className="rounded-xl bg-rose-50 p-4 text-sm font-bold text-rose-700">{res.error}</div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <div className={`rounded-2xl p-5 text-white ${res.zone === "Green" ? "bg-emerald-700" : res.zone === "Yellow" ? "bg-amber-600" : "bg-rose-700"}`}>
               <div className="text-xs font-bold uppercase opacity-85">Quality Health Zone</div>
-              <div className="mt-1 text-4xl font-black">{res.zone} ({res.badPct}%)</div>
+              <div className="mt-1 text-3xl font-black">{res.zone} ({res.badPct}%)</div>
             </div>
             <div className="rounded-2xl bg-soft p-5">
-              <div className="text-xs font-bold uppercase text-muted">4★ / 5★ Ratings Needed for Green</div>
+              <div className="text-xs font-bold uppercase text-muted">Good Ratings Needed</div>
               <div className="mt-1 text-4xl font-black text-brand">{res.neededForGreen}</div>
-              <div className="mt-1 text-xs text-muted">{res.neededForGreen === 0 ? "Already in Green zone!" : `Get ${res.neededForGreen} consecutive positive ratings to reach ≤${targetPct}%.`}</div>
+              <div className="mt-1 text-xs text-muted">{res.neededForGreen === 0 ? "Already in Green zone!" : `Get ${res.neededForGreen} new 3★–5★ ratings to reach ≤${targetPct}%.`}</div>
+            </div>
+            <div className="rounded-2xl bg-rose-50 p-5 text-rose-900">
+              <div className="text-xs font-bold uppercase">Safe Margin Before Blocked</div>
+              <div className="mt-1 text-3xl font-black">{res.badBufferBeforeBlocked}</div>
+              <div className="mt-1 text-xs">{res.badBufferBeforeBlocked > 0 ? `Crosses 25% Blocked after ${res.badBufferBeforeBlocked} bad ratings` : "Already above 25% Blocked threshold!"}</div>
             </div>
           </div>
         )}

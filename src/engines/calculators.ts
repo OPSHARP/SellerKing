@@ -31,6 +31,31 @@ export function calcVolumetric(
   };
 }
 
+export function calcTransportVolumetric(
+  length: number,
+  breadth: number,
+  height: number,
+  unit: "cm" | "in",
+  deadWeightKg: number,
+  kgPerCft = 6,
+  boxes = 1,
+) {
+  const toIn = unit === "cm" ? 1 / 2.54 : 1;
+  const cft = (Math.max(0, length) * toIn * (Math.max(0, breadth) * toIn) * (Math.max(0, height) * toIn)) / 1728;
+  const perBoxVolKg = cft * Math.max(1, kgPerCft);
+  const safeBoxes = Math.max(1, boxes);
+  const totalActual = Math.max(0, deadWeightKg) * safeBoxes;
+  const totalVol = perBoxVolKg * safeBoxes;
+  const chargeableKg = Math.ceil(Math.max(totalActual, totalVol));
+  return {
+    cftPerBox: round2(cft),
+    volKgPerBox: round2(perBoxVolKg),
+    totalActualKg: round2(totalActual),
+    totalVolKg: round2(totalVol),
+    chargeableKg,
+  };
+}
+
 export function resolveShippingZone(originPin: string, destPin: string): {
   zone: "Local" | "Within State / Zone" | "Metro to Metro" | "Rest of India" | "NE / J&K / Special";
   multiplier: number;
@@ -101,11 +126,26 @@ export function roundSellingPricePsychological(raw: number): number {
   return base - last2 + 99;
 }
 
+export interface MarketplaceRateOverride {
+  refPct?: number;
+  otherPct?: number;
+  closingFee?: number;
+  shipBase?: number;
+  shipAdd?: number;
+  revShip?: number;
+  rtoFee?: number;
+  fwdLossPct?: number;
+}
+
 export interface MarketplaceQuote {
   marketplace: "Amazon.in" | "Flipkart" | "Meesho";
   referralPct: number;
+  otherPct: number;
   closingFee: number;
   shippingFee: number;
+  commissionAmt: number;
+  otherFeeAmt: number;
+  grossSettlement: number;
   breakEvenPrice: number;
   lowestPriceForGoal: number;
   suggestedPrice: number;
@@ -131,6 +171,7 @@ export function calcMarketplaceProfit(params: {
   returnPct: number;
   rtoPct: number;
   rtoPkgLoss: number;
+  rateCards?: Partial<Record<"Amazon.in" | "Flipkart" | "Meesho", MarketplaceRateOverride>>;
 }) {
   const purchaseInclGst = Math.max(0, params.purchaseInclGst);
   const gstPct = Math.max(0, Math.min(100, params.gstPct));
@@ -151,28 +192,49 @@ export function calcMarketplaceProfit(params: {
   const baseCostExclGst = purchaseInclGst / (1 + gstPct / 100);
   const inputGstCredit = purchaseInclGst - baseCostExclGst;
 
-  const cards: Array<{
+  const baseCards: Array<{
     name: "Amazon.in" | "Flipkart" | "Meesho";
     refPct: number;
+    otherPct: number;
     closing: number;
     shipBase: number;
     shipAdd: number;
     revShip: number;
+    rtoFee: number;
+    fwdLossPct: number;
   }> = [
-    { name: "Amazon.in", refPct: 12, closing: 25, shipBase: 68, shipAdd: 28, revShip: 110 },
-    { name: "Flipkart", refPct: 13, closing: 20, shipBase: 64, shipAdd: 26, revShip: 115 },
-    { name: "Meesho", refPct: 0, closing: 0, shipBase: 69, shipAdd: 25, revShip: 125 },
+    { name: "Amazon.in", refPct: 12, otherPct: 0, closing: 25, shipBase: 68, shipAdd: 28, revShip: 110, rtoFee: 0, fwdLossPct: 50 },
+    { name: "Flipkart", refPct: 13, otherPct: 0, closing: 20, shipBase: 64, shipAdd: 26, revShip: 115, rtoFee: 0, fwdLossPct: 50 },
+    { name: "Meesho", refPct: 0, otherPct: 0, closing: 0, shipBase: 69, shipAdd: 25, revShip: 125, rtoFee: 0, fwdLossPct: 50 },
   ];
 
-  return cards.map((c): MarketplaceQuote => {
+  return baseCards.map((def): MarketplaceQuote => {
+    const ov = params.rateCards?.[def.name];
+    const c = {
+      name: def.name,
+      refPct: ov?.refPct ?? def.refPct,
+      otherPct: ov?.otherPct ?? def.otherPct,
+      closing: ov?.closingFee ?? def.closing,
+      shipBase: ov?.shipBase ?? def.shipBase,
+      shipAdd: ov?.shipAdd ?? def.shipAdd,
+      revShip: ov?.revShip ?? def.revShip,
+      rtoFee: ov?.rtoFee ?? def.rtoFee,
+      fwdLossPct: ov?.fwdLossPct ?? def.fwdLossPct,
+    };
+
     const shipFee = c.shipBase + (slabs500g - 1) * c.shipAdd;
-    const retLoss = calcReturnLoss(returnPct, rtoPct, c.revShip, shipFee * 0.5, rtoPkgLoss);
+    const fwdLossAmt = shipFee * (c.fwdLossPct / 100) + c.rtoFee * 0.5;
+    const retLoss = calcReturnLoss(returnPct, rtoPct, c.revShip, fwdLossAmt, rtoPkgLoss);
     if (!retLoss.ok) {
       return {
         marketplace: c.name,
         referralPct: c.refPct,
+        otherPct: c.otherPct,
         closingFee: c.closing,
         shippingFee: round2(shipFee),
+        commissionAmt: 0,
+        otherFeeAmt: round2(c.closing),
+        grossSettlement: 0,
         breakEvenPrice: Infinity,
         lowestPriceForGoal: Infinity,
         suggestedPrice: 0,
@@ -186,12 +248,12 @@ export function calcMarketplaceProfit(params: {
     }
     const returnDrain = retLoss.perDeliveredOrder;
 
-    // Solve SP where SP - (ref+ads)%*SP - closing - ship - pkg - returnDrain - purchase - netGst = desiredProfit
+    // Solve SP where SP - (ref+other+ads)%*SP - closing - ship - pkg - returnDrain - purchase - netGst = desiredProfit
     // Net GST = SP*(gst/(100+gst)) - inputGstCredit
     const gstFrac = gstPct / (100 + gstPct);
-    const varFrac = (c.refPct + adsMiscPct) / 100 + gstFrac;
+    const varFrac = (c.refPct + c.otherPct + adsMiscPct) / 100 + gstFrac;
     const fixedCosts =
-      c.closing + shipFee + packagingCost + returnDrain + baseCostExclGst; // since inputGst cancels purchase GST in Net GST!
+      c.closing + shipFee + packagingCost + returnDrain + baseCostExclGst;
 
     const denom = Math.max(0.15, 1 - varFrac);
     const breakEven = fixedCosts / denom;
@@ -202,15 +264,22 @@ export function calcMarketplaceProfit(params: {
 
     const outputGst = suggested * gstFrac;
     const netGst = Math.max(0, outputGst - inputGstCredit);
-    const totalCharges = suggested * ((c.refPct + adsMiscPct) / 100) + c.closing + shipFee;
+    const commissionAmt = (suggested * c.refPct) / 100;
+    const otherFeeAmt = (suggested * c.otherPct) / 100 + c.closing;
+    const adsAmt = (suggested * adsMiscPct) / 100;
+    const grossSettlement = suggested - commissionAmt - otherFeeAmt - shipFee;
     const profitAtSuggested =
-      suggested - totalCharges - packagingCost - returnDrain - purchaseInclGst - netGst;
+      suggested - commissionAmt - otherFeeAmt - adsAmt - shipFee - packagingCost - returnDrain - purchaseInclGst - netGst;
 
     return {
       marketplace: c.name,
       referralPct: c.refPct,
+      otherPct: c.otherPct,
       closingFee: c.closing,
       shippingFee: round2(shipFee),
+      commissionAmt: round2(commissionAmt),
+      otherFeeAmt: round2(otherFeeAmt),
+      grossSettlement: round2(grossSettlement),
       breakEvenPrice: Math.ceil(breakEven),
       lowestPriceForGoal: Math.ceil(targetRaw),
       suggestedPrice: round2(suggested),
@@ -315,12 +384,13 @@ export function calcGst(amount: number, ratePct: number, mode: "exclusive" | "in
   };
 }
 
-export function calcLoanEmi(principal: number, annualRatePct: number, months: number, kind: "reducing" | "flat", procFeePct = 0) {
+export function calcLoanEmi(principal: number, annualRatePct: number, months: number, kind: "reducing" | "flat", procFeePct = 0, procFeeGstPct = 0) {
   const p = Math.max(0, principal);
   const n = Math.max(1, Math.round(months));
   const safeRate = Math.max(0, annualRatePct);
   const rMonth = safeRate / 12 / 100;
-  const procFee = (p * Math.max(0, Math.min(99, procFeePct))) / 100;
+  const procFeeBase = (p * Math.max(0, Math.min(99, procFeePct))) / 100;
+  const procFee = procFeeBase * (1 + Math.max(0, procFeeGstPct) / 100);
 
   let emi = 0;
   let totalInterest = 0;
@@ -351,6 +421,18 @@ export function calcLoanEmi(principal: number, annualRatePct: number, months: nu
   }
   const effectiveApr = round2(((lo + hi) / 2) * 100);
 
+  // Equivalent reducing interest rate on full principal (excluding proc fee)
+  let eqLo = 0;
+  let eqHi = 2.0;
+  for (let i = 0; i < 40; i++) {
+    const mid = (eqLo + eqHi) / 2;
+    const rm = mid / 12;
+    const estEmi = rm === 0 ? p / n : (p * rm * Math.pow(1 + rm, n)) / (Math.pow(1 + rm, n) - 1);
+    if (estEmi < emi) eqLo = mid;
+    else eqHi = mid;
+  }
+  const equivalentReducingRate = round2(((eqLo + eqHi) / 2) * 100);
+
   const schedule: Array<{ month: number; opening: number; emi: number; principal: number; interest: number; closing: number }> = [];
   let bal = p;
   for (let m = 1; m <= n; m++) {
@@ -373,12 +455,14 @@ export function calcLoanEmi(principal: number, annualRatePct: number, months: nu
     totalInterest: round2(totalInterest),
     totalPayable: round2(p + totalInterest + procFee),
     procFee: round2(procFee),
+    netDisbursed: round2(p - procFee),
     effectiveApr,
+    equivalentReducingRate,
     schedule,
   };
 }
 
-export function calcMeeshoQuality(totalRatings: number, bad1And2Star: number, targetBadPct = 10) {
+export function calcMeeshoQuality(totalRatings: number, bad1And2Star: number, targetBadPct = 15) {
   if (totalRatings <= 0 || bad1And2Star < 0 || bad1And2Star > totalRatings) {
     return {
       ok: false as const,
@@ -386,14 +470,16 @@ export function calcMeeshoQuality(totalRatings: number, bad1And2Star: number, ta
     };
   }
   const pct = round2((bad1And2Star / totalRatings) * 100);
-  const zone = pct <= 10 ? "Green" : pct <= 20 ? "Yellow" : "Red";
+  const zone = pct <= 15 ? "Green" : pct <= 22 ? "Yellow" : pct <= 25 ? "Red" : "Blocked";
   const neededForTarget =
     pct <= targetBadPct ? 0 : Math.ceil((bad1And2Star * 100) / targetBadPct - totalRatings);
+  const badBufferBeforeBlocked = pct > 25 ? 0 : Math.max(1, Math.floor((totalRatings * 0.25 - bad1And2Star) / 0.75) + 1);
   return {
     ok: true as const,
     badPct: pct,
     zone,
     neededForGreen: neededForTarget,
+    badBufferBeforeBlocked,
   };
 }
 
@@ -403,6 +489,7 @@ export function calcChinaImport(params: {
   fxRate: number;
   qty: number;
   freightInr: number;
+  insurancePct?: number;
   bcdPct: number;
   igstPct: number;
   chaPortInr: number;
@@ -410,7 +497,8 @@ export function calcChinaImport(params: {
 }) {
   const safeQty = Math.max(1, params.qty);
   const fobTotalInr = Math.max(0, params.unitFob) * Math.max(0.01, params.fxRate) * safeQty;
-  const assessableValue = fobTotalInr + Math.max(0, params.freightInr);
+  const insurance = round2((fobTotalInr * Math.max(0, params.insurancePct ?? 0)) / 100);
+  const assessableValue = fobTotalInr + Math.max(0, params.freightInr) + insurance;
   const bcd = (assessableValue * Math.max(0, params.bcdPct)) / 100;
   const sws = bcd * 0.1; // 10% Social Welfare Surcharge
   const igstBase = assessableValue + bcd + sws;
@@ -419,6 +507,8 @@ export function calcChinaImport(params: {
   const netCost = params.claimItc ? totalOutlay - igst : totalOutlay;
   return {
     fobTotalInr: round2(fobTotalInr),
+    insurance,
+    cifValue: round2(assessableValue),
     bcd: round2(bcd),
     sws: round2(sws),
     igst: round2(igst),

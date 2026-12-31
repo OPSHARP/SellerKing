@@ -160,8 +160,9 @@ export const BusinessLoanEmiTool: React.FC = () => {
   const [months, setMonths] = useState(24);
   const [kind, setKind] = useState<"reducing" | "flat">("reducing");
   const [procFeePct, setProcFeePct] = useState(2);
+  const [procFeeGst, setProcFeeGst] = useState(true);
 
-  const res = useMemo(() => calcLoanEmi(principal, rate, months, kind, procFeePct), [principal, rate, months, kind, procFeePct]);
+  const res = useMemo(() => calcLoanEmi(principal, rate, months, kind, procFeePct, procFeeGst ? 18 : 0), [principal, rate, months, kind, procFeePct, procFeeGst]);
 
   return (
     <div className="grid gap-5 lg:grid-cols-12">
@@ -172,6 +173,10 @@ export const BusinessLoanEmiTool: React.FC = () => {
           <div><label className="label">Quoted Annual Rate %</label><input type="number" step="0.5" className="input" value={rate} onChange={(e) => setRate(Number(e.target.value))} /></div>
           <div><label className="label">Processing Fee %</label><input type="number" step="0.25" className="input" value={procFeePct} onChange={(e) => setProcFeePct(Number(e.target.value))} /></div>
         </div>
+        <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700">
+          <input type="checkbox" checked={procFeeGst} onChange={(e) => setProcFeeGst(e.target.checked)} />
+          Add 18% GST on bank processing fee (₹{res.procFee.toLocaleString("en-IN")} total fee)
+        </label>
         <div>
           <label className="label">Interest Method</label>
           <select className="input" value={kind} onChange={(e) => setKind(e.target.value as "reducing" | "flat")}>
@@ -195,10 +200,11 @@ export const BusinessLoanEmiTool: React.FC = () => {
       </div>
 
       <div className="card space-y-4 p-5 lg:col-span-7">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl bg-brand p-4 text-white"><div className="text-xs text-slate-300 font-bold">Monthly EMI</div><div className="text-2xl font-black text-accent">₹{res.emi.toLocaleString("en-IN")}</div></div>
-          <div className="rounded-xl bg-cream p-4"><div className="text-xs text-accent-dark font-bold">True Effective APR</div><div className="text-2xl font-black text-brand">{res.effectiveApr}% p.a.</div></div>
-          <div className="rounded-xl bg-soft p-4"><div className="text-xs text-muted font-bold">Total Interest + Fee</div><div className="text-xl font-black text-brand">₹{round2(res.totalInterest + res.procFee).toLocaleString("en-IN")}</div></div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl bg-brand p-4 text-white"><div className="text-xs text-slate-300 font-bold">Monthly EMI</div><div className="text-2xl font-black text-accent">₹{res.emi.toLocaleString("en-IN")}</div><div className="mt-1 text-[10px] text-slate-300">In-Hand: ₹{res.netDisbursed.toLocaleString("en-IN")}</div></div>
+          <div className="rounded-xl bg-cream p-4"><div className="text-xs text-accent-dark font-bold">True APR (w/ Fee)</div><div className="text-2xl font-black text-brand">{res.effectiveApr}%</div>{kind === "flat" && <div className="mt-1 text-[10px] font-bold text-rose-700">Eq. {res.equivalentReducingRate}% reducing</div>}</div>
+          <div className="rounded-xl bg-soft p-4"><div className="text-xs text-muted font-bold">Interest + Fee</div><div className="text-xl font-black text-brand">₹{round2(res.totalInterest + res.procFee).toLocaleString("en-IN")}</div></div>
+          <div className="rounded-xl bg-soft p-4"><div className="text-xs text-muted font-bold">You Pay in All</div><div className="text-xl font-black text-brand">₹{res.totalPayable.toLocaleString("en-IN")}</div></div>
         </div>
         <div className="max-h-56 overflow-y-auto rounded-xl border border-line">
           <table className="w-full text-left text-xs">
