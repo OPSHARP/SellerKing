@@ -20,9 +20,21 @@ function parseBankPdfTextToRows(pages: Awaited<ReturnType<typeof extractPdfPages
       const amts = [...rest.matchAll(amtRe)].map((x) => x[1].replace(/,/g, ""));
       if (!amts.length) continue;
       const narr = rest.replace(amtRe, "").replace(/\s+/g, " ").trim() || "Bank Entry";
-      const val = amts[0];
+
+      // If both Debit and Credit columns print explicitly (e.g. "0.00 15400.00 84210.50")
+      if (amts.length >= 3) {
+        const drVal = parseFloat(amts[amts.length - 3]) || 0;
+        const crVal = parseFloat(amts[amts.length - 2]) || 0;
+        if (drVal > 0 || crVal > 0) {
+          out.push([dateStr, narr, drVal > 0 ? String(drVal) : "0", crVal > 0 ? String(crVal) : "0"]);
+          continue;
+        }
+      }
+
+      // Standard [Txn Amount, Running Balance] or single amount line
+      const val = amts.length >= 2 ? amts[amts.length - 2] : amts[0];
       const isCredit =
-        /\bcr\b|credit|neft|imps|rtgs|settlement|payout|amazon|flipkart|meesho|razorpay/i.test(rest) &&
+        /\bcr\b|credit|deposit|neft|imps|rtgs|settlement|payout|amazon|flipkart|meesho|razorpay/i.test(rest) &&
         !/\bdr\b|debit|withdrawal|charge|fee/i.test(rest);
       out.push([dateStr, narr, isCredit ? "0" : val, isCredit ? val : "0"]);
     }

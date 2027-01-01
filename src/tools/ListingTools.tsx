@@ -167,7 +167,7 @@ export const BulkListingMakerTool: React.FC<{ defaultMarket?: "meesho" | "flipka
   const [market, setMarket] = useState<"meesho" | "flipkart" | "amazon">(defaultMarket);
   const [rows, setRows] = useState<string[][]>(BLANK_BULK_SHEETS[defaultMarket]);
   const [fillCol, setFillCol] = useState(5);
-  const [fillVal, setFillVal] = useState("INR / 5%");
+  const [fillVal, setFillVal] = useState("6204");
 
   useEffect(() => {
     setMarket(defaultMarket);

@@ -293,12 +293,16 @@ export const MarketplaceProfitCalculatorTool: React.FC = () => {
   const applyRatePreset = (preset: "realistic" | "markrtd") => {
     setRatePreset(preset);
     if (preset === "markrtd") {
+      setAmazonClosingAutoTier(false);
+      setMeeshoZeroRto(false);
       setRateCards({
         "Amazon.in": { refPct: 5, otherPct: 5, closingFee: 0, shipBase: 70, shipAdd: 25, revShip: 142, fwdLossPct: 0 },
         Flipkart: { refPct: 5, otherPct: 5, closingFee: 0, shipBase: 70, shipAdd: 25, revShip: 142, fwdLossPct: 0 },
         Meesho: { refPct: 0, otherPct: 0, closingFee: 0, shipBase: 70, shipAdd: 30, revShip: 142, fwdLossPct: 0 },
       });
     } else {
+      setAmazonClosingAutoTier(true);
+      setMeeshoZeroRto(true);
       setRateCards({
         "Amazon.in": { refPct: 12, otherPct: 0, closingFee: 25, shipBase: 68, shipAdd: 28, revShip: 110, fwdLossPct: 50 },
         Flipkart: { refPct: 13, otherPct: 0, closingFee: 20, shipBase: 64, shipAdd: 26, revShip: 115, fwdLossPct: 50 },
@@ -415,7 +419,16 @@ export const MarketplaceProfitCalculatorTool: React.FC = () => {
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold text-muted">Fixed/Closing ₹</label>
-                    <input type="number" className="input py-1 text-xs" value={rateCards[mk].closingFee ?? 0} onChange={(e) => { setRatePreset("custom"); setRateCards((p) => ({ ...p, [mk]: { ...p[mk], closingFee: Number(e.target.value) } })); }} />
+                    <input
+                      type="number"
+                      className="input py-1 text-xs"
+                      value={rateCards[mk].closingFee ?? 0}
+                      onChange={(e) => {
+                        setRatePreset("custom");
+                        if (mk === "Amazon.in") setAmazonClosingAutoTier(false);
+                        setRateCards((p) => ({ ...p, [mk]: { ...p[mk], closingFee: Number(e.target.value) } }));
+                      }}
+                    />
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold text-muted">Ship 500g Base ₹</label>
@@ -484,7 +497,7 @@ export const MarketplaceProfitCalculatorTool: React.FC = () => {
               <div className="flex justify-between"><dt className="text-muted">Lowest SP for Target Profit</dt><dd className="font-bold text-brand">{Number.isFinite(q.lowestPriceForGoal) ? `₹${q.lowestPriceForGoal}` : "N/A"}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Break-Even Price (0 profit)</dt><dd className="font-bold text-rose-700">{Number.isFinite(q.breakEvenPrice) ? `₹${q.breakEvenPrice}` : "Impossible (100%+ Ret/RTO)"}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Gross Bank Settlement</dt><dd className="font-bold text-emerald-700">₹{q.grossSettlement}</dd></div>
-              <div className="flex justify-between"><dt className="text-muted">Commission + Other Fees</dt><dd className="font-bold">₹{round2(q.commissionAmt + q.otherFeeAmt)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Commission + Closing (₹{q.closingFee})</dt><dd className="font-bold">₹{round2(q.commissionAmt + q.otherFeeAmt)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Forward Shipping Fee</dt><dd className="font-bold">₹{q.shippingFee}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Return &amp; RTO Drain / Delivered</dt><dd className="font-bold text-amber-800">{Number.isFinite(q.returnDrainPerDelivered) ? `₹${q.returnDrainPerDelivered}` : "∞ (100% loss)"}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Output GST (on SP)</dt><dd className="font-bold">₹{q.outputGst}</dd></div>

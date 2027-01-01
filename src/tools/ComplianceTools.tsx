@@ -468,17 +468,70 @@ export const Gstr1ReportMakerTool: React.FC<{ defaultMarket?: "meesho" | "flipka
   const handleFiles = async (fileList: FileList | null) => {
     const files = Array.from(fileList || []);
     if (!files.length) return;
-    let baseHeader: string[] | null = null;
-    const combined: string[][] = [];
+    const canonicalHdr = ["Invoice No", "Transaction Type", "State", "Buyer GSTIN", "HSN", "GST Rate", "Taxable Value", "Qty", "Marketplace"];
+    const combined: string[][] = [canonicalHdr];
+    const findIdx = (hdr: string[], candidates: string[]) => {
+      const norm = hdr.map((h) => String(h || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim());
+      for (const c of candidates) {
+        const idx = norm.findIndex((h) => h === c || h.includes(c));
+        if (idx >= 0) return idx;
+      }
+      return -1;
+    };
+    const parseN = (v: string) => {
+      const n = parseFloat(String(v || "").replace(/[^0-9.-]/g, ""));
+      return Number.isFinite(n) ? n : 0;
+    };
+
     for (const f of files) {
       const s = await readSpreadsheetFile(f);
       const sheetRows = s.sheets[s.sheetNames[0]] || [];
       if (sheetRows.length < 2) continue;
-      if (!baseHeader) {
-        baseHeader = sheetRows[0];
-        combined.push(baseHeader);
+      const hdr = sheetRows[0];
+      const invCol = findIdx(hdr, ["invoice number", "invoice no", "inv no", "invoice id", "doc no"]);
+      const txCol = findIdx(hdr, ["transaction type", "event sub type", "tx type", "type", "order status", "event"]);
+      const stCol = findIdx(hdr, ["state", "ship to state", "place of supply", "pos"]);
+      const gstinCol = findIdx(hdr, ["buyer gstin", "customer gstin", "gstin"]);
+      const hsnCol = findIdx(hdr, ["hsn", "hsn code"]);
+      const rateCol = hdr.findIndex((h) => {
+        const n = String(h || "").toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
+        return n === "rate" || n === "gst" || n === "gst rate" || n === "tax rate" || n === "gst %" || n === "total tax rate";
+      });
+      const cgstCol = findIdx(hdr, ["cgst rate"]);
+      const sgstCol = findIdx(hdr, ["sgst rate", "utgst rate"]);
+      const igstCol = findIdx(hdr, ["igst rate"]);
+      const taxValCol = findIdx(hdr, ["taxable", "taxable value", "net sales", "base amount", "amount"]);
+      const qtyCol = findIdx(hdr, ["qty", "quantity"]);
+      const ecoCol = findIdx(hdr, ["gstin of ecommerce", "ecommerce operator", "operator gstin", "eco gstin", "marketplace gstin", "ecommerce gstin", "marketplace", "portal", "channel"]);
+      const fileMarket = /amazon|mtr/i.test(f.name)
+        ? "Amazon"
+        : /flipkart|shopsy/i.test(f.name)
+          ? "Flipkart"
+          : /meesho|tcs_sales/i.test(f.name)
+            ? "Meesho"
+            : "";
+
+      for (let i = 1; i < sheetRows.length; i++) {
+        const r = sheetRows[i];
+        if (!r.some(Boolean)) continue;
+        const splitRate =
+          (cgstCol >= 0 ? Math.abs(parseN(r[cgstCol])) : 0) +
+          (sgstCol >= 0 ? Math.abs(parseN(r[sgstCol])) : 0) +
+          (igstCol >= 0 ? Math.abs(parseN(r[igstCol])) : 0);
+        const effRate = rateCol >= 0 ? r[rateCol] : splitRate > 0 ? String(round2(splitRate)) : "5";
+        const ecoVal = ecoCol >= 0 && r[ecoCol] ? r[ecoCol] : fileMarket;
+        combined.push([
+          invCol >= 0 ? r[invCol] || "" : "",
+          txCol >= 0 ? r[txCol] || "" : /tcs_sales_return|credit/i.test(f.name) ? "Return" : "",
+          stCol >= 0 ? r[stCol] || "Maharashtra" : "Maharashtra",
+          gstinCol >= 0 ? r[gstinCol] || "" : "",
+          hsnCol >= 0 ? r[hsnCol] || "6204" : "6204",
+          effRate,
+          taxValCol >= 0 ? r[taxValCol] || "0" : "0",
+          qtyCol >= 0 ? r[qtyCol] || "1" : "1",
+          ecoVal,
+        ]);
       }
-      sheetRows.slice(1).forEach((r) => combined.push(r));
     }
     setFileCount(files.length);
     setRows(combined);

@@ -240,23 +240,24 @@ export function parseCodOrders(rawInput: string | string[][]): {
     });
   });
 
+  const STREET_SUFFIX = "(?!\\s+(?:gate|bagh|marg|road|rd|street|st|lane|gali|colony|nagar|vihar|chowk|bazar|bazaar|market|extension|extn|park)\\b)";
   const STATE_PIN_PREFIXES: Array<[RegExp, string[], string]> = [
-    [/\bdelhi\b/i, ["11"], "Delhi"],
-    [/\bharyana\b/i, ["12", "13"], "Haryana"],
-    [/\bpunjab\b/i, ["14", "15", "16"], "Punjab"],
-    [/\buttar pradesh\b/i, ["20", "21", "22", "23", "24", "25", "26", "27", "28"], "Uttar Pradesh"],
-    [/\brajasthan\b/i, ["30", "31", "32", "33", "34"], "Rajasthan"],
-    [/\bgujarat\b/i, ["36", "37", "38", "39"], "Gujarat"],
-    [/\bmaharashtra\b/i, ["40", "41", "42", "43", "44"], "Maharashtra"],
-    [/\bmadhya pradesh\b/i, ["45", "46", "47", "48"], "Madhya Pradesh"],
-    [/\btelangana\b/i, ["50"], "Telangana"],
-    [/\bandhra pradesh\b/i, ["51", "52", "53"], "Andhra Pradesh"],
-    [/\bkarnataka\b/i, ["56", "57", "58", "59"], "Karnataka"],
-    [/\btamil nadu\b/i, ["60", "61", "62", "63", "64"], "Tamil Nadu"],
-    [/\bkerala\b/i, ["67", "68", "69"], "Kerala"],
-    [/\bwest bengal\b/i, ["70", "71", "72", "73", "74"], "West Bengal"],
-    [/\bodisha\b/i, ["75", "76", "77"], "Odisha"],
-    [/\bbihar\b/i, ["80", "81", "82", "83", "84", "85"], "Bihar"],
+    [new RegExp(`\\b(?:new\\s+)?delhi${STREET_SUFFIX}`, "i"), ["11"], "Delhi"],
+    [new RegExp(`\\bharyana${STREET_SUFFIX}`, "i"), ["12", "13"], "Haryana"],
+    [new RegExp(`\\bpunjab${STREET_SUFFIX}`, "i"), ["14", "15", "16"], "Punjab"],
+    [new RegExp(`\\buttar\\s+pradesh${STREET_SUFFIX}`, "i"), ["20", "21", "22", "23", "24", "25", "26", "27", "28"], "Uttar Pradesh"],
+    [new RegExp(`\\brajasthan${STREET_SUFFIX}`, "i"), ["30", "31", "32", "33", "34"], "Rajasthan"],
+    [new RegExp(`\\bgujarat${STREET_SUFFIX}`, "i"), ["36", "37", "38", "39"], "Gujarat"],
+    [new RegExp(`\\bmaharashtra${STREET_SUFFIX}`, "i"), ["40", "41", "42", "43", "44"], "Maharashtra"],
+    [new RegExp(`\\bmadhya\\s+pradesh${STREET_SUFFIX}`, "i"), ["45", "46", "47", "48"], "Madhya Pradesh"],
+    [new RegExp(`\\btelangana${STREET_SUFFIX}`, "i"), ["50"], "Telangana"],
+    [new RegExp(`\\bandhra\\s+pradesh${STREET_SUFFIX}`, "i"), ["51", "52", "53"], "Andhra Pradesh"],
+    [new RegExp(`\\bkarnataka${STREET_SUFFIX}`, "i"), ["56", "57", "58", "59"], "Karnataka"],
+    [new RegExp(`\\btamil\\s+nadu${STREET_SUFFIX}`, "i"), ["60", "61", "62", "63", "64"], "Tamil Nadu"],
+    [new RegExp(`\\bkerala${STREET_SUFFIX}`, "i"), ["67", "68", "69"], "Kerala"],
+    [new RegExp(`\\bwest\\s+bengal${STREET_SUFFIX}`, "i"), ["70", "71", "72", "73", "74"], "West Bengal"],
+    [new RegExp(`\\bodisha${STREET_SUFFIX}`, "i"), ["75", "76", "77"], "Odisha"],
+    [new RegExp(`\\bbihar${STREET_SUFFIX}`, "i"), ["80", "81", "82", "83", "84", "85"], "Bihar"],
   ];
 
   for (const o of orders) {
@@ -270,11 +271,10 @@ export function parseCodOrders(rawInput: string | string[][]): {
         issues.push(`High-RTO/Remote PIN (${pinMatch[0]})`);
       }
       const p2 = pinMatch[0].slice(0, 2);
-      for (const [re, allowed, stLabel] of STATE_PIN_PREFIXES) {
-        if (re.test(o.address) && !allowed.includes(p2)) {
-          issues.push(`State-PIN mismatch (${stLabel} vs ${pinMatch[0]})`);
-          break;
-        }
+      const matchedStates = STATE_PIN_PREFIXES.filter(([re]) => re.test(o.address));
+      if (matchedStates.length > 0 && !matchedStates.some(([, allowed]) => allowed.includes(p2))) {
+        const [, , firstMismatchState] = matchedStates[matchedStates.length - 1];
+        issues.push(`State-PIN mismatch (${firstMismatchState} vs ${pinMatch[0]})`);
       }
     }
     if (o.address && o.address.replace(/[^a-zA-Z0-9]/g, "").length < 15) issues.push("Address too short");

@@ -726,8 +726,26 @@ describe("Pro-Seller Audit Bug Regressions", () => {
     expect(mZero.returnDrainPerDelivered).toBeLessThan(baseMeeshoOff.returnDrainPerDelivered);
     expect([4, 9, 30, 61]).toContain(aTier.closingFee);
 
-    // 7. COD State-PIN prefix mismatch check
+    // 7. COD State-PIN prefix mismatch check (avoiding road/colony street suffix false positives!)
     const codBadPin = parseCodOrders("Order,Name,Phone,Address,Payment\nSK-9,Riya,9876543210,12 MG Road Mumbai Maharashtra 110001,COD");
     expect(codBadPin.orders[0].issues.some((i) => i.includes("State-PIN mismatch"))).toBe(true);
+    const codStreetOk = parseCodOrders(
+      "Order,Name,Phone,Address,Payment\nSK-10,Aman,9876543211,Flat 4 Delhi Gate Agra Uttar Pradesh 282002,COD\nSK-11,Neha,9876543212,14 Punjab Bagh New Delhi 110026,COD",
+    );
+    expect(codStreetOk.orders.every((o) => !o.issues.some((i) => i.includes("State-PIN mismatch")))).toBe(true);
+
+    // 8. GSTR-1 state abbreviations ("DL", "MH") + separate CGST/SGST/IGST rate columns (Amazon MTR)
+    const mtrSplitCols = buildGstr1Tables(
+      [
+        ["Invoice No", "Transaction Type", "Ship To State", "HSN Code", "CGST Rate", "SGST Rate", "IGST Rate", "Taxable Value"],
+        ["AMZ-1", "Shipment", "DL", "8518", "9", "9", "0", "2000"],
+        ["AMZ-2", "Shipment", "MH", "8518", "0", "0", "18", "3000"],
+      ],
+      "Delhi",
+    );
+    expect(mtrSplitCols?.hsnSummary[0].rate).toBe(18);
+    expect(mtrSplitCols?.hsnSummary[0].cgst).toBe(180);
+    expect(mtrSplitCols?.hsnSummary[0].sgst).toBe(180);
+    expect(mtrSplitCols?.hsnSummary[0].igst).toBe(540);
   });
 });

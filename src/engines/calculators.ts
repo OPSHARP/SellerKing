@@ -269,21 +269,29 @@ export function calcMarketplaceProfit(params: {
     const denom = Math.max(0.15, 1 - varFrac);
 
     let effectiveClosing = c.closing;
-    if (c.name === "Amazon.in" && params.amazonClosingAutoTier) {
-      const prelimSp = params.customSellingPrice && params.customSellingPrice > 0
+    const solveForClosing = (cl: number) => {
+      const fx = cl + shipFee + packagingCost + returnDrain + baseCostExclGst;
+      const be = fx / denom;
+      const raw = (fx + desiredProfit) / denom;
+      const sp = params.customSellingPrice && params.customSellingPrice > 0
         ? params.customSellingPrice
-        : roundSellingPricePsychological((effectiveClosing + shipFee + packagingCost + returnDrain + baseCostExclGst + desiredProfit) / denom);
-      effectiveClosing = resolveAmazonClosingTier(prelimSp);
+        : roundSellingPricePsychological(raw);
+      return { fx, be, raw, sp };
+    };
+
+    if (c.name === "Amazon.in" && params.amazonClosingAutoTier) {
+      const first = solveForClosing(effectiveClosing);
+      const nextClosing = resolveAmazonClosingTier(first.sp);
+      if (nextClosing !== effectiveClosing) {
+        effectiveClosing = nextClosing;
+        const second = solveForClosing(effectiveClosing);
+        effectiveClosing = resolveAmazonClosingTier(second.sp);
+      } else {
+        effectiveClosing = nextClosing;
+      }
     }
 
-    const fixedCosts =
-      effectiveClosing + shipFee + packagingCost + returnDrain + baseCostExclGst;
-
-    const breakEven = fixedCosts / denom;
-    const targetRaw = (fixedCosts + desiredProfit) / denom;
-    const suggested = params.customSellingPrice && params.customSellingPrice > 0
-      ? params.customSellingPrice
-      : roundSellingPricePsychological(targetRaw);
+    const { be: breakEven, raw: targetRaw, sp: suggested } = solveForClosing(effectiveClosing);
 
     if (c.name === "Amazon.in" && params.amazonClosingAutoTier) {
       effectiveClosing = resolveAmazonClosingTier(suggested);

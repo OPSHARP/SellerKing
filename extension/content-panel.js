@@ -281,11 +281,31 @@
     drawer.appendChild(meta);
 
     if (details.price > 0) {
-      const estSettlement = Math.max(0, Math.round(details.price * 0.68 - 70));
-      const maxSafeCogs = Math.max(0, Math.round(estSettlement * 0.62));
+      const currencySym =
+        host.includes(".co.uk")
+          ? "£"
+          : host.includes(".de") || host.includes(".fr") || host.includes(".it") || host.includes(".es") || host.includes(".nl")
+            ? "€"
+            : host.includes(".ae")
+              ? "AED "
+              : host.includes(".sa")
+                ? "SAR "
+                : host.endsWith(".com") || host.endsWith(".ca") || host.endsWith(".com.au") || host.endsWith(".sg")
+                  ? "$"
+                  : "₹";
+      const flatShip =
+        currencySym === "$"
+          ? 4.5
+          : currencySym === "£" || currencySym === "€"
+            ? 3.8
+            : currencySym === "AED " || currencySym === "SAR "
+              ? 14
+              : 70;
+      const estSettlement = Math.max(0, Math.round((details.price * 0.68 - flatShip) * 100) / 100);
+      const maxSafeCogs = Math.max(0, Math.round(estSettlement * 0.62 * 100) / 100);
       const pill = document.createElement("div");
       pill.style.cssText = "background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:8px;padding:6px 8px;margin-bottom:8px;font-size:11px;font-weight:700;";
-      pill.textContent = `Est. Settlement: ~₹${estSettlement} · Max Safe COGS: ~₹${maxSafeCogs}`;
+      pill.textContent = `Est. Settlement: ~${currencySym}${estSettlement} · Max Safe COGS: ~${currencySym}${maxSafeCogs}`;
       drawer.appendChild(pill);
     }
 

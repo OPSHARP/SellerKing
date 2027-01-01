@@ -1086,28 +1086,38 @@ export const ShipmentReportTool: React.FC = () => {
         const parsed = await readSpreadsheetFile(file);
         const grid = parsed.sheets[parsed.sheetNames[0]] || [];
         const hdr = (grid[0] || []).map((c) => String(c || "").toLowerCase().trim());
-        const col = (cands: string[], fallback: number) => {
-          const hit = hdr.findIndex((h) => cands.some((c) => h === c || h.includes(c)));
-          return hit >= 0 ? hit : fallback;
-        };
-        const orderCol = col(["order", "sub order", "order id"], 0);
-        const awbCol = col(["awb", "tracking", "waybill"], 1);
-        const courierCol = col(["courier", "logistics", "partner", "carrier"], 2);
-        const skuCol = col(["sku", "style", "product", "item"], 3);
-        const qtyCol = col(["qty", "quantity", "units"], 4);
-        const buyerCol = col(["buyer", "customer", "recipient", "name"], 5);
+        const findHdrCol = (cands: string[]) => hdr.findIndex((h) => cands.some((c) => h === c || h.includes(c)));
+        const headerOrderCol = findHdrCol(["sub order", "order id", "order no", "order"]);
+        const headerAwbCol = findHdrCol(["awb", "tracking", "waybill"]);
+        const headerCourierCol = findHdrCol(["courier", "logistics", "partner", "carrier"]);
+        const headerSkuCol = findHdrCol(["merchant sku", "seller sku", "sku", "fsn", "asin", "style", "product"]);
+        const headerQtyCol = findHdrCol(["qty", "quantity", "units"]);
+        const headerBuyerCol = findHdrCol(["buyer", "customer", "recipient", "name"]);
+        const hasHeaders =
+          [headerOrderCol, headerAwbCol, headerCourierCol, headerSkuCol, headerQtyCol, headerBuyerCol].some((i) => i >= 0);
 
         for (let i = 1; i < grid.length; i++) {
           const r = grid[i];
           if (!r.some(Boolean)) continue;
-          out.push({
-            orderId: r[orderCol] || `ROW-${i}`,
-            awb: r[awbCol] || "-",
-            courier: r[courierCol] || "Courier",
-            sku: r[skuCol] || "SKU",
-            qty: Number(r[qtyCol]) || 1,
-            buyer: r[buyerCol] || "-",
-          });
+          if (hasHeaders) {
+            out.push({
+              orderId: headerOrderCol >= 0 ? r[headerOrderCol] || `ROW-${i}` : `ROW-${i}`,
+              awb: headerAwbCol >= 0 ? r[headerAwbCol] || "-" : "-",
+              courier: headerCourierCol >= 0 ? r[headerCourierCol] || "Standard Courier" : "Standard Courier",
+              sku: headerSkuCol >= 0 ? r[headerSkuCol] || "SKU" : "SKU",
+              qty: headerQtyCol >= 0 ? Number(r[headerQtyCol]) || 1 : 1,
+              buyer: headerBuyerCol >= 0 ? r[headerBuyerCol] || "-" : "-",
+            });
+          } else {
+            out.push({
+              orderId: r[0] || `ROW-${i}`,
+              awb: r[1] || "-",
+              courier: r[2] || "Standard Courier",
+              sku: r[3] || "SKU",
+              qty: Number(r[4]) || 1,
+              buyer: r[5] || "-",
+            });
+          }
         }
       }
     }
@@ -1919,7 +1929,14 @@ const WatermarkVideoRecorder: React.FC<{
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="font-bold text-brand">{c.awb}</div>
-                  <div className="text-muted">{c.note} · {c.time} · {c.sizeKb} KB</div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-muted">
+                    <span>{c.note} · {c.time} · {(c.sizeKb / 1024).toFixed(2)} MB ({c.sizeKb} KB)</span>
+                    {c.sizeKb > 20 * 1024 && (
+                      <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800">
+                        &gt;20MB Limit
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={() => void downloadClaimEvidenceZip(c)} className="btn btn-accent py-1.5 text-xs">

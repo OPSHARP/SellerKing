@@ -87,10 +87,13 @@ const INTERACTIVE_PROBES = {
     await page.getByRole("button", { name: /Detect Cameras/i }).click();
     await page.getByRole("button", { name: /Enable & Preview Camera/i }).click();
     await page.getByText(/Camera ready:/i).waitFor({ timeout: 5000 }).catch(() => {});
+    await page.getByRole("button", { name: /Snap Photo \(\.png\)/i }).click();
+    await page.getByText(/Captured Stamped Proof Photos \(1\)/i).waitFor({ timeout: 3000 });
     await page.getByRole("button", { name: /Start Packing Record/i }).click();
     await page.waitForTimeout(750);
     await page.getByRole("button", { name: /Stop & Save Clip/i }).click();
     await page.getByText(/Download \.(webm|mp4)/i).waitFor({ timeout: 8000 });
+    await expectDownload(page, page.getByRole("button", { name: /Evidence \.zip/i }).first(), 500);
     return true;
   },
   "return-unpacking-video-recorder": async (page) => {
@@ -509,12 +512,13 @@ const INTERACTIVE_PROBES = {
   },
   "gstr1-report-maker": async (page) => {
     const main = page.locator("main");
-    await main.locator('input[type="file"]').first().setInputFiles(
-      makeCsvUpload("mtr.csv", "Invoice Date,Receiver Name,Place Of Supply,HSN,Qty,Taxable Value,Rate\n2026-04-01,Buyer,Maharashtra,6204,2,1000,5"),
-    );
+    await main.locator('input[type="file"]').first().setInputFiles([
+      makeCsvUpload("amazon-mtr.csv", "Invoice Number,Transaction Type,Ship To State,HSN,Qty,Taxable Value,CGST Rate,SGST Rate,IGST Rate\nAMZ-1,Shipment,DL,6204,2,1000,2.5,2.5,0"),
+      makeCsvUpload("flipkart-gstr.csv", "State,Tax Rate,Taxable Value,HSN Code\nMaharashtra,12,2000,6204"),
+    ]);
     await expectDownload(page, main.getByRole("button", { name: /GSTR-1 JSON/i }), 100);
     const txt = await main.innerText();
-    return txt.includes("Table 7") && txt.includes("Table 12");
+    return txt.includes("Loaded 2 file(s)") && txt.includes("Table 7") && txt.includes("Table 12") && txt.includes("Table 14");
   },
 
   // === 10. LISTING, CATALOG & AI (9) ===
@@ -524,10 +528,14 @@ const INTERACTIVE_PROBES = {
     return (await main.innerText()).includes("Saved Listing Templates");
   },
   "meesho-bulk-listing-file-maker": async (page) => {
-    await page.getByRole("button", { name: /flipkart Bulk Sheet/i }).click();
+    await page.getByRole("button", { name: /amazon Bulk Sheet/i }).click();
+    await page.locator("tbody input").first().fill("AMZ-SKU-01");
+    await page.locator("tbody input").nth(8).fill("http://example.com/bad-image.jpg");
     await page.getByRole("button", { name: /Apply to All SKUs/i }).click();
+    const hasWarn = /Non-HTTPS image URL/i.test(await page.locator("main").innerText());
+    await page.getByRole("button", { name: /flipkart Bulk Sheet/i }).click();
     await expectDownload(page, page.getByRole("button", { name: /Export FLIPKART \.xlsx/i }), 500);
-    return true;
+    return hasWarn;
   },
   "listing-analyzer": async (page) => {
     await page.getByRole("button", { name: /AI Rewrite & Keywords/i }).click();

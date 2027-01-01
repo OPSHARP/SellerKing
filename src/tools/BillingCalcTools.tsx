@@ -82,7 +82,7 @@ export const GstInvoiceGeneratorTool: React.FC = () => {
     let y = 640;
 
     computed.rows.forEach((r) => {
-      if (y < 190) {
+      if (y < 245) {
         pageNum += 1;
         page = doc.addPage([595, 842]);
         drawHeader(page, pageNum);
@@ -91,6 +91,13 @@ export const GstInvoiceGeneratorTool: React.FC = () => {
       page.drawText(toWinAnsiSafe(`${r.name.slice(0, 26)} | ${r.hsn} | ${r.qty} | Rs.${r.rate} | Rs.${r.taxable} | ${r.gst}% (Rs.${r.tax}) | Rs.${r.total}`), { x: 40, y, size: 9, font: reg });
       y -= 18;
     });
+
+    if (y < 245) {
+      pageNum += 1;
+      page = doc.addPage([595, 842]);
+      drawHeader(page, pageNum);
+      y = 640;
+    }
 
     if (computed.freightTaxable > 0) {
       page.drawText(toWinAnsiSafe(`Freight / Packing Charges | 9965 | 1 | Rs.${computed.freightTaxable} | Rs.${computed.freightTaxable} | ${computed.freightRate}% (Rs.${computed.freightTax}) | Rs.${round2(computed.freightTaxable + computed.freightTax)}`), { x: 40, y, size: 9, font: reg });

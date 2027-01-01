@@ -170,18 +170,62 @@ const ECO_GSTIN_BY_PORTAL: Array<[RegExp, string, string]> = [
   [/ajio|jiomart/i, "27AAACR5055K1Z4", "JioMart / Ajio"],
 ];
 
+const STATE_ABBR_TO_NAME: Record<string, string> = {
+  dl: "Delhi",
+  "new delhi": "Delhi",
+  mh: "Maharashtra",
+  ka: "Karnataka",
+  tn: "Tamil Nadu",
+  up: "Uttar Pradesh",
+  gj: "Gujarat",
+  rj: "Rajasthan",
+  wb: "West Bengal",
+  ts: "Telangana",
+  tg: "Telangana",
+  ap: "Andhra Pradesh",
+  hr: "Haryana",
+  pb: "Punjab",
+  br: "Bihar",
+  mp: "Madhya Pradesh",
+  kl: "Kerala",
+  or: "Odisha",
+  od: "Odisha",
+  as: "Assam",
+  jh: "Jharkhand",
+  cg: "Chhattisgarh",
+  uk: "Uttarakhand",
+  hp: "Himachal Pradesh",
+  ga: "Goa",
+  jk: "Jammu and Kashmir",
+  ch: "Chandigarh",
+};
+
+function canonicalStateName(raw: string): string {
+  const clean = raw.trim();
+  if (!clean) return "Maharashtra";
+  const mapped = STATE_ABBR_TO_NAME[clean.toLowerCase()];
+  if (mapped) return mapped;
+  return clean.replace(/\b\w/g, (m) => m.toUpperCase());
+}
+
 export function buildGstr1Tables(rows: string[][], sellerState = "Delhi") {
   if (rows.length < 2) return null;
   const hdr = rows[0];
   const stateCol = findCol(hdr, ["state", "ship to state", "place of supply", "pos"]);
   const hsnCol = findCol(hdr, ["hsn", "hsn code"]);
-  const gstRateCol = findCol(hdr, ["gst rate", "tax rate", "rate", "gst %"]);
+  const gstRateCol = hdr.findIndex((h) => {
+    const n = String(h || "").toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
+    return n === "rate" || n === "gst" || n === "gst rate" || n === "tax rate" || n === "gst %" || n === "total tax rate";
+  });
+  const cgstRateCol = findCol(hdr, ["cgst rate"]);
+  const sgstRateCol = findCol(hdr, ["sgst rate", "utgst rate"]);
+  const igstRateCol = findCol(hdr, ["igst rate"]);
   const taxableCol = findCol(hdr, ["taxable", "taxable value", "net sales", "base amount", "amount"]);
   const gstinCol = findCol(hdr, ["buyer gstin", "customer gstin", "gstin"]);
   const qtyCol = findCol(hdr, ["qty", "quantity"]);
   const txTypeCol = findCol(hdr, ["transaction type", "event sub type", "tx type", "type", "order status", "event"]);
   const invoiceCol = findCol(hdr, ["invoice number", "invoice no", "inv no", "invoice id", "doc no"]);
-  const ecoCol = findCol(hdr, ["eco gstin", "marketplace gstin", "ecommerce gstin", "marketplace", "portal", "channel"]);
+  const ecoCol = findCol(hdr, ["gstin of ecommerce", "ecommerce operator", "operator gstin", "eco gstin", "marketplace gstin", "ecommerce gstin", "marketplace", "portal", "channel"]);
 
   const b2csMap: Record<string, { state: string; rate: number; taxable: number; tax: number }> = {};
   const hsnMap: Record<
@@ -197,14 +241,18 @@ export function buildGstr1Tables(rows: string[][], sellerState = "Delhi") {
   let returnDeductedTaxable = 0;
   let returnDeductedTax = 0;
 
-  const normSellerState = sellerState.trim().toLowerCase();
+  const normSellerState = canonicalStateName(sellerState).toLowerCase();
 
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
     if (!r.some(Boolean)) continue;
-    const state = (stateCol >= 0 ? r[stateCol] : "Maharashtra").trim() || "Maharashtra";
+    const state = canonicalStateName(stateCol >= 0 ? r[stateCol] : "Maharashtra");
     const hsn = (hsnCol >= 0 ? r[hsnCol] : "6204").trim() || "6204";
-    const rate = gstRateCol >= 0 ? Math.abs(num(r[gstRateCol])) : 5;
+    const splitRateSum =
+      (cgstRateCol >= 0 ? Math.abs(num(r[cgstRateCol])) : 0) +
+      (sgstRateCol >= 0 ? Math.abs(num(r[sgstRateCol])) : 0) +
+      (igstRateCol >= 0 ? Math.abs(num(r[igstRateCol])) : 0);
+    const rate = gstRateCol >= 0 ? Math.abs(num(r[gstRateCol])) : splitRateSum > 0 ? round2(splitRateSum) : 5;
     const rawTaxable = taxableCol >= 0 ? num(r[taxableCol]) : 0;
     const txType = txTypeCol >= 0 ? (r[txTypeCol] || "").trim() : "";
     const invoiceNo = invoiceCol >= 0 ? (r[invoiceCol] || "").trim() : "";

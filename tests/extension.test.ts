@@ -242,6 +242,14 @@ describe("SellerKing Chrome Extension v1.3.0", () => {
     );
     const revInfo = await amzRevDom.sendMsg({ type: "panelExtract" });
     expect(String(revInfo.topComplaint)).toContain("loose");
+
+    // Verify US Amazon drawer uses $ currency pill (not Rs.0) when FAB opens drawer
+    const usBtn = usDom.dom.window.document.getElementById("sellerking-ext-fab") as HTMLButtonElement | null;
+    expect(usBtn).not.toBeNull();
+    usBtn?.click();
+    await new Promise((r) => setTimeout(r, 30));
+    const drawerText = usDom.dom.window.document.getElementById("sellerking-ext-drawer")?.textContent || "";
+    expect(drawerText).toContain("Est. Settlement: ~$");
   });
 
   it("runs content-bridge.js and background.js template/ping handshakes cleanly", async () => {
