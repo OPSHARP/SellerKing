@@ -19,6 +19,8 @@ export const GstInvoiceGeneratorTool: React.FC = () => {
   const [sellerGstin, setSellerGstin] = useState(() => vault.gstin);
   const [sellerState, setSellerState] = useState(() => vault.state || "Delhi");
   const [includePayQr, setIncludePayQr] = useState(true);
+  const [ratesInclGst, setRatesInclGst] = useState(false);
+  const [freightInr, setFreightInr] = useState(0);
   const [buyerName, setBuyerName] = useState("Asha Fashion Boutique");
   const [buyerGstin, setBuyerGstin] = useState("27PQRSX9876K1Z5");
   const [buyerState, setBuyerState] = useState("Maharashtra");
@@ -33,40 +35,70 @@ export const GstInvoiceGeneratorTool: React.FC = () => {
   const computed = useMemo(() => {
     let subTotal = 0;
     let totalTax = 0;
+    let maxRate = 0;
     const rows = items.map((it) => {
-      const taxable = round2(it.qty * it.rate);
-      const tax = round2((taxable * it.gst) / 100);
+      if (it.gst > maxRate) maxRate = it.gst;
+      const lineGross = it.qty * it.rate;
+      const taxable = ratesInclGst ? round2(lineGross / (1 + it.gst / 100)) : round2(lineGross);
+      const tax = ratesInclGst ? round2(lineGross - taxable) : round2((taxable * it.gst) / 100);
       subTotal += taxable;
       totalTax += tax;
       return { ...it, taxable, tax, total: round2(taxable + tax) };
     });
-    return { rows, subTotal: round2(subTotal), totalTax: round2(totalTax), grandTotal: Math.round(subTotal + totalTax) };
-  }, [items]);
+    const freightTaxable = Math.max(0, round2(freightInr));
+    const freightTax = round2((freightTaxable * (maxRate || 18)) / 100);
+    subTotal = round2(subTotal + freightTaxable);
+    totalTax = round2(totalTax + freightTax);
+    const exactTotal = round2(subTotal + totalTax);
+    const grandTotal = Math.round(exactTotal);
+    const roundOff = round2(grandTotal - exactTotal);
+    return { rows, freightTaxable, freightRate: maxRate || 18, freightTax, subTotal, totalTax, exactTotal, roundOff, grandTotal };
+  }, [items, ratesInclGst, freightInr]);
 
   const exportPdf = async () => {
     const doc = await PDFDocument.create();
-    const page = doc.addPage([595, 842]);
     const bold = await doc.embedFont(StandardFonts.HelveticaBold);
     const reg = await doc.embedFont(StandardFonts.Helvetica);
 
-    page.drawRectangle({ x: 36, y: 740, width: 523, height: 70, color: rgb(0.06, 0.09, 0.16) });
-    page.drawText("TAX INVOICE (GST COMPLIANT)", { x: 48, y: 785, size: 15, font: bold, color: rgb(1, 1, 1) });
-    page.drawText(toWinAnsiSafe(`${sellerName} | GSTIN: ${sellerGstin}`), { x: 48, y: 763, size: 10, font: reg, color: rgb(0.9, 0.9, 0.9) });
-    page.drawText(toWinAnsiSafe(`Invoice No: ${invNo}   |   Date: ${invDate}`), { x: 48, y: 747, size: 9, font: reg, color: rgb(0.95, 0.5, 0.3) });
+    const drawHeader = (pg: ReturnType<typeof doc.addPage>, pageNum: number) => {
+      pg.drawRectangle({ x: 36, y: 740, width: 523, height: 70, color: rgb(0.06, 0.09, 0.16) });
+      pg.drawText(pageNum === 1 ? "TAX INVOICE (GST COMPLIANT)" : `TAX INVOICE (CONTD. PAGE ${pageNum})`, {
+        x: 48,
+        y: 785,
+        size: 15,
+        font: bold,
+        color: rgb(1, 1, 1),
+      });
+      pg.drawText(toWinAnsiSafe(`${sellerName} | GSTIN: ${sellerGstin}`), { x: 48, y: 763, size: 10, font: reg, color: rgb(0.9, 0.9, 0.9) });
+      pg.drawText(toWinAnsiSafe(`Invoice No: ${invNo}   |   Date: ${invDate}`), { x: 48, y: 747, size: 9, font: reg, color: rgb(0.95, 0.5, 0.3) });
+      pg.drawText(toWinAnsiSafe(`Billed To: ${buyerName} (${buyerState})`), { x: 40, y: 710, size: 11, font: bold });
+      pg.drawText(toWinAnsiSafe(`Buyer GSTIN: ${buyerGstin || "B2C Unregistered"} | Supply Type: ${isIntra ? "Intra-State (CGST+SGST)" : "Inter-State (IGST)"}`), { x: 40, y: 692, size: 9, font: reg });
+      pg.drawText("Item | HSN | Qty | Rate | Taxable | Tax | Line Total", { x: 40, y: 660, size: 9, font: bold });
+    };
 
-    page.drawText(toWinAnsiSafe(`Billed To: ${buyerName} (${buyerState})`), { x: 40, y: 710, size: 11, font: bold });
-    page.drawText(toWinAnsiSafe(`Buyer GSTIN: ${buyerGstin || "B2C Unregistered"} | Supply Type: ${isIntra ? "Intra-State (CGST+SGST)" : "Inter-State (IGST)"}`), { x: 40, y: 692, size: 9, font: reg });
+    let pageNum = 1;
+    let page = doc.addPage([595, 842]);
+    drawHeader(page, pageNum);
+    let y = 640;
 
-    let y = 650;
-    page.drawText("Item | HSN | Qty | Rate | Taxable | Tax | Line Total", { x: 40, y, size: 9, font: bold });
-    y -= 18;
     computed.rows.forEach((r) => {
+      if (y < 190) {
+        pageNum += 1;
+        page = doc.addPage([595, 842]);
+        drawHeader(page, pageNum);
+        y = 640;
+      }
       page.drawText(toWinAnsiSafe(`${r.name.slice(0, 26)} | ${r.hsn} | ${r.qty} | Rs.${r.rate} | Rs.${r.taxable} | ${r.gst}% (Rs.${r.tax}) | Rs.${r.total}`), { x: 40, y, size: 9, font: reg });
       y -= 18;
     });
 
-    y -= 16;
-    page.drawText(`Sub-Total: Rs. ${computed.subTotal}   |   ${isIntra ? `CGST: Rs.${round2(computed.totalTax / 2)} + SGST: Rs.${round2(computed.totalTax / 2)}` : `IGST: Rs.${computed.totalTax}`}`, { x: 40, y, size: 10, font: bold });
+    if (computed.freightTaxable > 0) {
+      page.drawText(toWinAnsiSafe(`Freight / Packing Charges | 9965 | 1 | Rs.${computed.freightTaxable} | Rs.${computed.freightTaxable} | ${computed.freightRate}% (Rs.${computed.freightTax}) | Rs.${round2(computed.freightTaxable + computed.freightTax)}`), { x: 40, y, size: 9, font: reg });
+      y -= 18;
+    }
+
+    y -= 12;
+    page.drawText(`Sub-Total: Rs. ${computed.subTotal}   |   ${isIntra ? `CGST: Rs.${round2(computed.totalTax / 2)} + SGST: Rs.${round2(computed.totalTax / 2)}` : `IGST: Rs.${computed.totalTax}`}   |   Round-off: ${computed.roundOff >= 0 ? "+" : ""}Rs.${computed.roundOff}`, { x: 40, y, size: 9.5, font: bold });
     y -= 20;
     page.drawText(`GRAND TOTAL (Rounded): Rs. ${computed.grandTotal}`, { x: 40, y, size: 13, font: bold });
     y -= 18;
@@ -120,6 +152,17 @@ export const GstInvoiceGeneratorTool: React.FC = () => {
           <div><label className="label">Invoice Date</label><input type="date" className="input" value={invDate} onChange={(e) => setInvDate(e.target.value)} /></div>
         </div>
 
+        <div className="grid grid-cols-2 gap-3 pt-1">
+          <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700">
+            <input type="checkbox" checked={ratesInclGst} onChange={(e) => setRatesInclGst(e.target.checked)} />
+            Item Rates Include GST
+          </label>
+          <div>
+            <label className="label">Freight / Packing (₹ Taxable)</label>
+            <input type="number" className="input py-1.5 text-xs" value={freightInr} onChange={(e) => setFreightInr(Number(e.target.value))} />
+          </div>
+        </div>
+
         <div className="space-y-2 pt-2">
           <div className="flex items-center justify-between">
             <label className="label mb-0">Line Items</label>
@@ -167,9 +210,10 @@ export const GstInvoiceGeneratorTool: React.FC = () => {
           <span className="ml-2 chip bg-soft text-slate-700">{isIntra ? "Intra-State (CGST+SGST)" : "Inter-State (IGST)"}</span>
         </div>
         <div className="rounded-xl bg-brand p-4 text-white">
-          <div className="flex justify-between text-xs text-slate-300">
-            <span>Taxable: ₹{computed.subTotal}</span>
+          <div className="flex flex-wrap justify-between gap-2 text-xs text-slate-300">
+            <span>Taxable: ₹{computed.subTotal}{computed.freightTaxable > 0 ? ` (incl. ₹${computed.freightTaxable} freight)` : ""}</span>
             <span>{isIntra ? `CGST ₹${round2(computed.totalTax / 2)} + SGST ₹${round2(computed.totalTax / 2)}` : `IGST ₹${computed.totalTax}`}</span>
+            <span>Round-off: {computed.roundOff >= 0 ? "+" : ""}₹{computed.roundOff}</span>
           </div>
           <div className="mt-2 text-2xl font-black text-accent">Grand Total: ₹{computed.grandTotal.toLocaleString("en-IN")}</div>
           <div className="mt-1 text-xs text-slate-300">{indianRupeesInWords(computed.grandTotal)}</div>

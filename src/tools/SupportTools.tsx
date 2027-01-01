@@ -43,11 +43,21 @@ export const TicketWriterTool: React.FC = () => {
       setResult(data);
       trackToolCount("ticket-writer");
     } catch {
+      const slaNote =
+        marketplace === "Amazon"
+          ? "SLA Rule: Submit SAFE-T claim within 7–15 days with <=20 MB unboxing video + outer AWB label photos."
+          : marketplace === "Flipkart"
+            ? "SLA Rule: Submit Flipkart SPF claim within 14 days of return/RTO delivery with shipping label proof."
+            : "SLA Rule: Submit Meesho Claim within 7 days with continuous unpacking video (<=25 MB) & 8-side photos. Reopen within 48h if auto-closed.";
       setResult({
         subject: `[Urgent Claim] ${marketplace} Claim — Order ${orderId}`,
         portal: { where: `${marketplace} Seller Support`, path: "Claims > Raise Support Ticket" },
         description: `Dear ${marketplace} Seller Support Team,\n\nI am raising a claim for Order ID: ${orderId}.\n\nDetails: ${details}\n\nPlease verify the attached evidence and process reimbursement at the earliest.`,
-        priorityNote: "Reopen within 48h if closed with a bot reply.",
+        checklist: [
+          "Continuous IST-timestamped unpacking video showing AWB barcode before opening seal",
+          "Clear outer polybag, reverse AWB label & damaged/wrong item photos",
+        ],
+        priorityNote: slaNote,
       });
     } finally {
       setBusy(false);

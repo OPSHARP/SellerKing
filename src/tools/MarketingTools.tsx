@@ -14,10 +14,15 @@ import { trackToolCount } from "../components/ToolShell";
 export const ThankYouCardMakerTool: React.FC = () => {
   const vault = useMemo(() => loadSellerProfile(), []);
   const [brand, setBrand] = useState(() => vault.companyName.toUpperCase());
-  const [message, setMessage] = useState("Thank you for supporting our small Indian brand! Love your order? Scan below to leave a 5-star review.");
-  const [coupon, setCoupon] = useState("THANKU10 (10% OFF Next Order)");
+  const [amazonSafeMode, setAmazonSafeMode] = useState(true);
+  const [message, setMessage] = useState(
+    "Thank you for choosing us! Need help with size, fit, or care? Reach us anytime — your honest feedback helps shoppers decide.",
+  );
+  const [coupon, setCoupon] = useState("THANKU10 (10% OFF Direct Website Order)");
   const [qrTarget, setQrTarget] = useState("https://g.page/r/your-store/review");
   const [names, setNames] = useState<string[]>(["Valued Customer"]);
+
+  const amazonPolicyRisk = /5[\s-]*star|positive\s*review|good\s*rating/i.test(message) && /cashback|free|gift|coupon|discount|voucher/i.test(`${message} ${coupon}`);
 
   const handleLabelPdf = async (file: File | null) => {
     if (!file) return;
@@ -35,7 +40,7 @@ export const ThankYouCardMakerTool: React.FC = () => {
         `Dear ${buyer},`,
         message.slice(0, 52),
         message.slice(52, 104),
-        `Gift Code: ${coupon}`,
+        ...(amazonSafeMode ? [] : [`Gift Code: ${coupon}`]),
       ].filter(Boolean),
       qrOrBarcodeDataUrl: qrUrl,
     }));
@@ -49,11 +54,32 @@ export const ThankYouCardMakerTool: React.FC = () => {
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="card space-y-3 p-5 lg:col-span-6">
           <div><label className="label">Auto-Extract Names from Label PDF (Optional)</label><input type="file" accept="application/pdf" className="input text-xs" onChange={(e) => handleLabelPdf(e.target.files?.[0] || null)} /></div>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-soft/70 px-3 py-2 text-xs">
+            <label className="inline-flex items-center gap-2 font-bold text-brand">
+              <input
+                type="checkbox"
+                checked={amazonSafeMode}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setAmazonSafeMode(next);
+                  if (next) {
+                    setMessage("Thank you for choosing us! Need help with size, fit, or care? Reach us anytime — your honest feedback helps shoppers decide.");
+                  }
+                }}
+              />
+              Amazon Policy-Safe Insert Mode (No 5★ / Coupon Manipulation)
+            </label>
+          </div>
+          {amazonPolicyRisk && (
+            <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800">
+              Amazon Policy Warning: Offering cashback/coupons alongside "5-star" review asks violates Buyer-Seller Policy and risks account suspension. Use neutral honest-review wording!
+            </div>
+          )}
           <div><label className="label">Brand Name</label><input className="input" value={brand} onChange={(e) => setBrand(e.target.value)} /></div>
           <div><label className="label">Customer Note</label><textarea rows={2} className="input" value={message} onChange={(e) => setMessage(e.target.value)} /></div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className="label">Coupon / Cashback</label><input className="input" value={coupon} onChange={(e) => setCoupon(e.target.value)} /></div>
-            <div><label className="label">Review / WhatsApp QR URL</label><input className="input" value={qrTarget} onChange={(e) => setQrTarget(e.target.value)} /></div>
+            <div><label className="label">{amazonSafeMode ? "Support / Store Info (Coupon hidden in Safe Mode)" : "Coupon / Cashback"}</label><input className="input" disabled={amazonSafeMode} value={coupon} onChange={(e) => setCoupon(e.target.value)} /></div>
+            <div><label className="label">Support / Review QR URL</label><input className="input" value={qrTarget} onChange={(e) => setQrTarget(e.target.value)} /></div>
           </div>
           <div>
             <label className="label">Buyer Names ({names.length} cards)</label>
@@ -69,7 +95,9 @@ export const ThankYouCardMakerTool: React.FC = () => {
             <div className="text-xs font-extrabold tracking-widest text-accent-dark">{brand}</div>
             <h3 className="mt-2 text-2xl font-black text-brand">Thank You, {names[0] || "Friend"}!</h3>
             <p className="mt-2 text-xs text-slate-600">{message}</p>
-            <div className="mt-4 inline-block rounded-xl bg-soft px-4 py-2 font-mono text-xs font-black text-brand">{coupon}</div>
+            {!amazonSafeMode && coupon && (
+              <div className="mt-4 inline-block rounded-xl bg-soft px-4 py-2 font-mono text-xs font-black text-brand">{coupon}</div>
+            )}
           </div>
         </div>
       </div>

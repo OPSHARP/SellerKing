@@ -13,6 +13,7 @@ export const MrpTagGeneratorTool: React.FC = () => {
   const vault = useMemo(() => loadSellerProfile(), []);
   const [product, setProduct] = useState("Women Cotton Printed Kurti (Blue - M)");
   const [mrp, setMrp] = useState("999.00");
+  const [unitSalePrice, setUnitSalePrice] = useState("Rs. 999 / N");
   const [netQty, setNetQty] = useState("1 N");
   const [mfgDate, setMfgDate] = useState("12/2026");
   const [origin, setOrigin] = useState("India");
@@ -27,7 +28,7 @@ export const MrpTagGeneratorTool: React.FC = () => {
     const items = Array.from({ length: Math.max(1, Math.min(120, qty)) }, () => ({
       lines: [
         product.slice(0, 42),
-        `MRP: Rs. ${mrp} (Incl. of all taxes)`,
+        `MRP: Rs. ${mrp} (Incl. of all taxes)${unitSalePrice ? ` | USP: ${unitSalePrice}` : ""}`,
         `Net Qty: ${netQty}  |  Mfg/Pkd: ${mfgDate}  |  Origin: ${origin}`,
         `Mfg/Pkd By: ${mfgBy.slice(0, 48)}`,
         care.slice(0, 50),
@@ -44,8 +45,9 @@ export const MrpTagGeneratorTool: React.FC = () => {
     <div className="grid gap-5 lg:grid-cols-12">
       <div className="card space-y-3 p-5 lg:col-span-6">
         <div><label className="label">Generic / Product Name</label><input className="input" value={product} onChange={(e) => setProduct(e.target.value)} /></div>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <div><label className="label">MRP (₹ incl taxes)</label><input className="input" value={mrp} onChange={(e) => setMrp(e.target.value)} /></div>
+          <div><label className="label">Unit Sale Price</label><input className="input" placeholder="e.g. Rs. 4/g or Rs. 999/N" value={unitSalePrice} onChange={(e) => setUnitSalePrice(e.target.value)} /></div>
           <div><label className="label">Net Qty</label><input className="input" value={netQty} onChange={(e) => setNetQty(e.target.value)} /></div>
           <div><label className="label">Pkd Month/Yr</label><input className="input" value={mfgDate} onChange={(e) => setMfgDate(e.target.value)} /></div>
         </div>
@@ -76,7 +78,7 @@ export const MrpTagGeneratorTool: React.FC = () => {
           <div className="text-sm font-black text-brand">{product}</div>
           <div className="mt-2 flex items-baseline justify-between border-y border-line py-1.5">
             <span className="text-lg font-black">MRP: ₹{mrp}</span>
-            <span className="text-[11px] font-semibold text-muted">(Incl. of all taxes)</span>
+            <span className="text-[11px] font-semibold text-muted">(Incl. of all taxes){unitSalePrice ? ` · USP: ${unitSalePrice}` : ""}</span>
           </div>
           <div className="mt-2 grid grid-cols-3 gap-1 text-[11px]">
             <span><strong>Net Qty:</strong> {netQty}</span>
@@ -177,8 +179,21 @@ export const SkuBarcodeLabelsTool: React.FC = () => {
             </select>
           </div>
         </div>
+        <div className="flex items-center justify-between gap-2">
+          <label className="label mb-0">Batch Items (1 per line: Barcode/SKU | Title | Price or Condition)</label>
+          <button
+            type="button"
+            onClick={() => {
+              setSym("code128");
+              setLayout("a4_40up");
+              setBatchText("X003K9M8PQ | Cotton Kurti Blue M | New · Made in India\nX004L2P7RT | Silk Festive Saree Red | New · Made in India");
+            }}
+            className="btn btn-ghost py-1 text-[11px]"
+          >
+            Amazon FBA FNSKU Preset (40-up)
+          </button>
+        </div>
         <div>
-          <label className="label">Batch Items (1 per line: Barcode/SKU | Title | Price)</label>
           <textarea rows={6} className="input font-mono text-xs" value={batchText} onChange={(e) => { setBatchText(e.target.value); setPdfErr(""); }} />
         </div>
         {sym === "ean13" && eanCheck && !eanCheck.ok && (
@@ -290,10 +305,17 @@ export const FoodLabelMakerTool: React.FC = () => {
   const [fssai, setFssai] = useState("10021011000456");
   const [veg, setVeg] = useState<"veg" | "nonveg">("veg");
   const [ingredients, setIngredients] = useState("100% Salem Haldi Fingers (Single Origin), No Artificial Color");
+  const [allergens, setAllergens] = useState("None (Packed in a facility that handles nuts & sesame)");
+  const [shelfMonths, setShelfMonths] = useState(12);
   const [nutrition, setNutrition] = useState("Energy 312 kcal | Protein 9.7g | Carbs 67g | Fat 3.2g (per 100g)");
   const [batch, setBatch] = useState("Batch: SL-1226 · Best Before: 12 Months from Pkg · Net Wt: 250g · MRP: ₹199");
 
   const validFssai = /^\d{14}$/.test(fssai.trim());
+  const bestBeforeStr = useMemo(() => {
+    const d = new Date();
+    d.setMonth(d.getMonth() + Math.max(1, shelfMonths));
+    return d.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+  }, [shelfMonths]);
 
   const exportPdf = async () => {
     const items = Array.from({ length: 8 }, () => ({
@@ -301,8 +323,9 @@ export const FoodLabelMakerTool: React.FC = () => {
         `${veg === "veg" ? "[VEG]" : "[NON-VEG]"} ${name}`,
         `FSSAI Lic. No.: ${fssai}`,
         `Ingredients: ${ingredients.slice(0, 48)}`,
+        `Allergens: ${allergens.slice(0, 45)}`,
         nutrition.slice(0, 52),
-        batch,
+        `${batch} (Exp: ${bestBeforeStr})`,
       ],
     }));
     const bytes = await drawSimpleStickerSheetPdf(items, "a4_24up");
@@ -314,7 +337,7 @@ export const FoodLabelMakerTool: React.FC = () => {
     <div className="grid gap-5 lg:grid-cols-12">
       <div className="card space-y-3 p-5 lg:col-span-6">
         <div><label className="label">Food Product Title</label><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-2">
           <div>
             <label className="label">14-Digit FSSAI License No.</label>
             <input className="input font-mono" maxLength={14} value={fssai} onChange={(e) => setFssai(e.target.value.replace(/\D/g, ""))} />
@@ -333,8 +356,14 @@ export const FoodLabelMakerTool: React.FC = () => {
               <option value="nonveg">Non-Vegetarian (Brown Triangle)</option>
             </select>
           </div>
+          <div>
+            <label className="label">Shelf Life (Months)</label>
+            <input type="number" min={1} max={60} className="input" value={shelfMonths} onChange={(e) => setShelfMonths(Number(e.target.value))} />
+            <div className="mt-1 text-[10px] font-bold text-emerald-700">Best Before: {bestBeforeStr}</div>
+          </div>
         </div>
         <div><label className="label">Ingredients</label><textarea rows={2} className="input" value={ingredients} onChange={(e) => setIngredients(e.target.value)} /></div>
+        <div><label className="label">Allergens Declaration</label><input className="input" value={allergens} onChange={(e) => setAllergens(e.target.value)} /></div>
         <div><label className="label">Nutritional Info (per 100g)</label><input className="input" value={nutrition} onChange={(e) => setNutrition(e.target.value)} /></div>
         <div><label className="label">Batch, Net Wt, MRP &amp; Best Before</label><input className="input" value={batch} onChange={(e) => setBatch(e.target.value)} /></div>
         <button type="button" onClick={exportPdf} className="btn btn-accent w-full">
@@ -352,8 +381,9 @@ export const FoodLabelMakerTool: React.FC = () => {
           </div>
           <div className="mt-2 rounded bg-soft px-2.5 py-1 font-mono font-bold text-slate-800">FSSAI Lic. No.: {fssai}</div>
           <div className="mt-2"><strong>Ingredients:</strong> {ingredients}</div>
+          <div className="mt-1 text-amber-900"><strong>Allergens:</strong> {allergens}</div>
           <div className="mt-2 rounded border border-line p-2"><strong>Nutrition:</strong> {nutrition}</div>
-          <div className="mt-2 font-bold text-slate-700">{batch}</div>
+          <div className="mt-2 font-bold text-slate-700">{batch} · Best Before: {bestBeforeStr}</div>
         </div>
       </div>
     </div>

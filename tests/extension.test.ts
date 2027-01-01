@@ -218,6 +218,30 @@ describe("SellerKing Chrome Extension v1.3.0", () => {
     );
     const usInfo = await usDom.sendMsg({ type: "panelExtract" });
     expect(usInfo.price).toBe(29.99);
+
+    // Critical 1-3 star review complaint extractor & F-Assured badge detector
+    const fkSearchDom = loadContentPanel(
+      "https://www.flipkart.com/search?q=kurti",
+      `<html><body>
+        <div data-id="FKKRT01">
+          <a class="wjcEIp">Women Printed Straight Cotton Kurti Blue</a>
+          <div class="Nx9bqj">₹549</div> 4.2 (180) Flipkart Assured
+        </div>
+      </body></html>`,
+    );
+    const fkScan = await fkSearchDom.sendMsg({ type: "panelScanMarket" });
+    expect(fkScan.count).toBe(1);
+    expect((fkScan.rows as Array<{ badge?: string }>)[0].badge).toBe("F-Assured");
+
+    const amzRevDom = loadContentPanel(
+      "https://www.amazon.in/dp/B0REV99999",
+      `<html><body>
+        <h1 id="productTitle">Travel Lunch Box</h1>
+        <div data-hook="review-body"><span>Poor quality plastic clip is loose and leaks curries during travel.</span></div>
+      </body></html>`,
+    );
+    const revInfo = await amzRevDom.sendMsg({ type: "panelExtract" });
+    expect(String(revInfo.topComplaint)).toContain("loose");
   });
 
   it("runs content-bridge.js and background.js template/ping handshakes cleanly", async () => {

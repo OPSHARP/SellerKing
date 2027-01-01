@@ -127,7 +127,10 @@
       const rating = ratingMatch ? Number(ratingMatch[1]) : 4.1;
       const revMatch = text.match(/\(([\d,]+)\)/);
       const reviews = revMatch ? Number(revMatch[1].replace(/,/g, "")) : 50;
-      const isFba = /prime|assured|fulfilled|fba/i.test(text);
+      const isFAssured = /\bf[\s-]*assured|flipkart assured/i.test(text);
+      const isMTrusted = /\bm[\s-]*trusted|meesho\s*mall/i.test(text);
+      const isFba = /prime|fulfilled|fba/i.test(text) || isFAssured;
+      const badge = isFAssured ? "F-Assured" : isMTrusted ? "M-Trusted" : isFba ? "FBA/Prime" : "Standard";
 
       const boughtMatch = text.match(/(\d+(?:\.\d+)?)(K)?\+?\s+bought in past month/i);
       const badgeUnits = boughtMatch
@@ -136,7 +139,7 @@
       const estRev = Math.round(badgeUnits * price);
       const oppScore = Math.min(96, Math.round(45 + (price >= 499 ? 16 : 8) + (reviews < 350 ? 22 : 10) + (isFba ? 8 : 2)));
 
-      rows.push({ asin, title: title.slice(0, 75), price, rating, reviews, estMonthlyUnits: badgeUnits, estRevenue: estRev, oppScore, isFba });
+      rows.push({ asin, title: title.slice(0, 75), price, rating, reviews, estMonthlyUnits: badgeUnits, estRevenue: estRev, oppScore, isFba, badge });
       if (rows.length >= 24) break;
     }
 
@@ -168,7 +171,16 @@
     const asinMatch = location.pathname.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})/i);
     const asin = asinMatch ? asinMatch[1].toUpperCase() : "";
     const images = [...document.querySelectorAll("img")].filter((i) => i.naturalWidth >= 200).length;
-    return { ok: true, asin, title, price, bsr, url: location.href, images };
+    const reviewEls = [
+      ...document.querySelectorAll(
+        "[data-hook='review-body'] span, .review-text-content span, div.ZmyHeo, div.t-ZTKy, [class*='ReviewCard'] p",
+      ),
+    ];
+    const complaintHit = reviewEls
+      .map((el) => (el.textContent || "").trim().replace(/\s+/g, " "))
+      .find((t) => t.length >= 20 && /\b(bad|poor|damage|broken|loose|cheap|fake|small|tight|return|issue|problem|worst|not good|defective)\b/i.test(t));
+    const topComplaint = complaintHit ? complaintHit.slice(0, 140) : "";
+    return { ok: true, asin, title, price, bsr, url: location.href, images, topComplaint };
   }
 
   // Always register message listener (so dynamic script injection works on custom portals too!)
@@ -265,8 +277,17 @@
     const fbaPct = scan.rows.length
       ? Math.round((scan.rows.filter((r) => r.isFba).length / scan.rows.length) * 100)
       : 0;
-    meta.textContent = `${filledCount > 0 ? `✓ Autofilled ${filledCount} fields · ` : ""}Title: ${titleLen}/150 chars${details.price ? ` · ₹${details.price}` : ""}${details.bsr ? ` · BSR #${details.bsr}` : ""}${scan.count ? ` · ${scan.count} cards · Avg ₹${scan.avgPrice} · ${scan.totalSales.toLocaleString()} units/mo · ★${avgRating} · FBA ${fbaPct}%` : ""}`;
+    meta.textContent = `${filledCount > 0 ? `✓ Autofilled ${filledCount} fields · ` : ""}Title: ${titleLen}/150 chars${details.price ? ` · ₹${details.price}` : ""}${details.bsr ? ` · BSR #${details.bsr}` : ""}${scan.count ? ` · ${scan.count} cards · Avg ₹${scan.avgPrice} · ${scan.totalSales.toLocaleString()} units/mo · ★${avgRating} · FBA/Assured ${fbaPct}%` : ""}`;
     drawer.appendChild(meta);
+
+    if (details.price > 0) {
+      const estSettlement = Math.max(0, Math.round(details.price * 0.68 - 70));
+      const maxSafeCogs = Math.max(0, Math.round(estSettlement * 0.62));
+      const pill = document.createElement("div");
+      pill.style.cssText = "background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:8px;padding:6px 8px;margin-bottom:8px;font-size:11px;font-weight:700;";
+      pill.textContent = `Est. Settlement: ~₹${estSettlement} · Max Safe COGS: ~₹${maxSafeCogs}`;
+      drawer.appendChild(pill);
+    }
 
     if (scan.rows.length > 0) {
       const csvBtn = document.createElement("button");
@@ -274,9 +295,9 @@
       csvBtn.style.cssText = "width:100%;padding:7px;background:#047857;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;margin-bottom:6px;font-size:12px;line-height:1.3;min-height:0;box-sizing:border-box;text-transform:none;";
       csvBtn.onclick = () => {
         const csv = [
-          "ASIN,Title,Price,Rating,Reviews,EstMonthlyUnits,EstMonthlyRevenue,OppScore,Fulfillment",
+          "ASIN,Title,Price,Rating,Reviews,EstMonthlyUnits,EstMonthlyRevenue,OppScore,Badge",
           ...scan.rows.map((r) =>
-            [r.asin, `"${r.title.replace(/"/g, '""')}"`, r.price, r.rating, r.reviews, r.estMonthlyUnits, r.estRevenue, r.oppScore, r.isFba ? "FBA" : "FBM"].join(","),
+            [r.asin, `"${r.title.replace(/"/g, '""')}"`, r.price, r.rating, r.reviews, r.estMonthlyUnits, r.estRevenue, r.oppScore, r.badge || (r.isFba ? "FBA" : "FBM")].join(","),
           ),
         ].join("\n");
         const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
@@ -322,6 +343,7 @@
       if (details.title) q.set("title", details.title.slice(0, 160));
       if (details.price) q.set("price", String(details.price));
       if (details.bsr) q.set("bsr", String(details.bsr));
+      if (details.topComplaint) q.set("complaint", details.topComplaint);
       window.open(`${base}/tools/sales-decoder?${q.toString()}`, "_blank", "noopener");
     };
     drawer.appendChild(decBtn);

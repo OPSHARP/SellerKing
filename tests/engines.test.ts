@@ -617,4 +617,117 @@ describe("Pro-Seller Audit Bug Regressions", () => {
     const pgSet = parsePageRangeSpec("1-3, 5", 8);
     expect([...(pgSet || [])]).toEqual([1, 2, 3, 5]);
   });
+
+  it("supports GSTR-1 Tables 5/9B/13/14, TCS/TDS recon, multi-portal ads funnel, volumetric weight trap & Meesho RTO=0", () => {
+    // 1. GSTR-1 Table 5 (B2CL > 1L inter-state), Table 9B (Credit Notes), Table 12 CGST/SGST intra vs IGST inter, Table 14 ECO
+    const gstrRows = [
+      ["Invoice No", "Transaction Type", "State", "Buyer GSTIN", "HSN", "GST Rate", "Taxable Value", "Qty", "Marketplace"],
+      ["INV-001", "Shipment", "Delhi", "", "6204", "5", "10000", "10", "Amazon"],
+      ["INV-002", "Shipment", "Maharashtra", "", "6204", "12", "120000", "50", "Flipkart"],
+      ["INV-003", "Return", "Delhi", "", "6204", "5", "1000", "1", "Meesho"],
+      ["INV-004", "Credit Note", "Maharashtra", "27AABCU9603R1ZM", "6204", "5", "2000", "2", "Amazon"],
+    ];
+    const g1 = buildGstr1Tables(gstrRows, "Delhi");
+    expect(g1).not.toBeNull();
+    expect(g1?.b2cl).toHaveLength(1);
+    expect(g1?.cdnr).toHaveLength(1);
+    expect(g1?.supeco.length).toBeGreaterThanOrEqual(2);
+    expect(g1?.docIssue.from).toBe("INV-001");
+    expect(g1?.docIssue.to).toBe("INV-004");
+    const intraHsn = g1?.hsnSummary.find((h) => h.rate === 5);
+    expect(intraHsn?.cgst).toBeGreaterThan(0);
+    expect(intraHsn?.cgst).toBe(intraHsn?.sgst);
+
+    // 2. Payment Recon with TCS + TDS + Shipped-but-Unpaid order
+    const recon = reconcilePayments(
+      [
+        ["Order ID", "SKU", "Status", "Gross", "Marketplace Fee", "TCS", "TDS", "Net Settlement"],
+        ["ORD-1", "KURTI-1", "Delivered", "1000", "120", "5", "1", "874"],
+        ["ORD-2", "KURTI-1", "Delivered", "800", "0", "0", "0", "0"],
+      ],
+      { "KURTI-1": 200 },
+    );
+    expect(recon?.metrics.totalTaxWithheld).toBe(6);
+    expect(recon?.metrics.unpaidDeliveredCount).toBe(1);
+    expect(recon?.metrics.unpaidDeliveredValue).toBe(800);
+
+    // 3. Multi-portal Ads (Impressions, CTR%, CVR%, Direct+Indirect Revenue)
+    const amzAds = analyzeAdsReport(
+      [
+        ["Customer Search Term", "Impressions", "Clicks", "Ad Spend", "7 Day Total Orders", "7 Day Total Sales"],
+        ["cotton kurti", "2000", "30", "180", "3", "1800"],
+        ["partywear gown", "1500", "25", "250", "0", "0"],
+      ],
+      30,
+      10,
+    );
+    expect(amzAds?.totalImpressions).toBe(3500);
+    expect(amzAds?.negativeKeywords).toEqual(["partywear gown"]);
+    expect(amzAds?.items[1].ctrPct).toBe(1.5);
+
+    // 4. Return Report RTO vs Customer Return & Size/Fit flag
+    const ret = analyzeReturnReport([
+      ["SKU", "Return Type", "Return Reason", "Shipping"],
+      ["KURTI-1", "Customer Return", "Size too small", "130"],
+      ["KURTI-1", "Courier RTO", "Undelivered - Buyer unreachable", "0"],
+    ]);
+    expect(ret?.[0].customerReturnCount).toBe(1);
+    expect(ret?.[0].rtoCount).toBe(1);
+    expect(ret?.[0].sizeFitCount).toBe(1);
+
+    // 5. Weight Dispute volumetric trap vs real overcharge
+    const wt = checkWeightDisputes(
+      [
+        ["Order ID", "SKU", "Charged Weight", "Shipping Fee"],
+        ["ORD-DEAD-ERR", "KURTI-M", "1200", "105"],
+        ["ORD-BULKY-BOX", "PILLOW-XL", "2000", "140"],
+      ],
+      { "KURTI-M": 400, "PILLOW-XL": 350 },
+      { "PILLOW-XL": { l: 40, b: 30, h: 10 } }, // volumetric = 2400g -> not overcharged!
+    );
+    expect(wt?.disputes).toHaveLength(1);
+    expect(wt?.disputes[0].orderId).toBe("ORD-DEAD-ERR");
+    expect(wt?.disputes[0].overcharge).toBe(63); // Slab 1 -> 3 = 28 + 35
+
+    // 6. Marketplace Profit Meesho RTO=0 & Amazon Auto Closing Tier
+    const baseMeeshoOff = calcMarketplaceProfit({
+      purchaseInclGst: 250,
+      gstPct: 5,
+      weightGrams: 400,
+      packagingCost: 15,
+      lengthCm: 25,
+      breadthCm: 20,
+      heightCm: 4,
+      desiredProfit: 80,
+      adsMiscPct: 4,
+      returnPct: 12,
+      rtoPct: 15,
+      rtoPkgLoss: 15,
+      meeshoZeroRto: false,
+    }).find((q) => q.marketplace === "Meesho")!;
+    const realMeeshoZeroRto = calcMarketplaceProfit({
+      purchaseInclGst: 250,
+      gstPct: 5,
+      weightGrams: 400,
+      packagingCost: 15,
+      lengthCm: 25,
+      breadthCm: 20,
+      heightCm: 4,
+      desiredProfit: 80,
+      adsMiscPct: 4,
+      returnPct: 12,
+      rtoPct: 15,
+      rtoPkgLoss: 15,
+      meeshoZeroRto: true,
+      amazonClosingAutoTier: true,
+    });
+    const mZero = realMeeshoZeroRto.find((q) => q.marketplace === "Meesho")!;
+    const aTier = realMeeshoZeroRto.find((q) => q.marketplace === "Amazon.in")!;
+    expect(mZero.returnDrainPerDelivered).toBeLessThan(baseMeeshoOff.returnDrainPerDelivered);
+    expect([4, 9, 30, 61]).toContain(aTier.closingFee);
+
+    // 7. COD State-PIN prefix mismatch check
+    const codBadPin = parseCodOrders("Order,Name,Phone,Address,Payment\nSK-9,Riya,9876543210,12 MG Road Mumbai Maharashtra 110001,COD");
+    expect(codBadPin.orders[0].issues.some((i) => i.includes("State-PIN mismatch"))).toBe(true);
+  });
 });

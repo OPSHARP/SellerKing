@@ -40,6 +40,7 @@ export interface ExtractedPdfPage {
   buyerName: string;
   buyerPin: string;
   buyerPhone: string;
+  paymentMode: "COD" | "PREPAID" | "";
   hasInvoice: boolean;
   isInvoiceOnly: boolean;
   multiQty: boolean;
@@ -229,6 +230,11 @@ function parseMetaFromText(
   const qty = totalQty || (qtyMatch ? Number(qtyMatch[1]) : 1);
   const size = detectSizeFromSkuOrText(primarySku, rowSize || sizeMatch?.[1]);
   const colour = detectColourFromText(rowColour || (colorMatch?.[1] || "") + " " + primarySku);
+  const paymentMode: "COD" | "PREPAID" | "" = /cash\s*on\s*delivery|\bcod\b/i.test(text)
+    ? "COD"
+    : /\bprepaid\b/i.test(text)
+      ? "PREPAID"
+      : "";
 
   const hasInvoice = /tax\s*invoice|gstin|invoice\s*no/i.test(text);
   const hasLabelCues = /\b(awb|tracking|ekart|valmo|delhivery|xpressbees|shadowfax|deliver\s*to|customer\s*address|fold\s*here|if\s*undelivered)\b/i.test(
@@ -251,6 +257,7 @@ function parseMetaFromText(
     buyerName: buyerMatch ? buyerMatch[1].trim() : "",
     buyerPin: pinMatch ? pinMatch[1] : "",
     buyerPhone: phoneMatch ? phoneMatch[1] : "",
+    paymentMode,
     hasInvoice,
     isInvoiceOnly,
     multiQty: qty > 1 || skus.length > 1,
@@ -445,6 +452,7 @@ export interface LabelCropOptions {
     | "a4_8up";
   sortBy: "original" | "courier" | "sku" | "courier_sku" | "size" | "colour" | "account" | "ship_date";
   multiLast?: boolean;
+  multiQtyBadge?: boolean;
   skuOverlay: boolean;
   captionInside?: boolean;
   captionScale?: number;
@@ -505,6 +513,7 @@ export interface LabelPageDetail {
   orderId: string;
   buyerName: string;
   buyerPin: string;
+  paymentMode: "COD" | "PREPAID" | "";
   multiQty: boolean;
   unrecognized: boolean;
   riskReasons: string[];
@@ -655,6 +664,7 @@ function drawCaptionTable(
   if (fields.size && meta.size) parts.push(`Size: ${meta.size}`);
   if (fields.colour && meta.colour) parts.push(`Col: ${meta.colour}`);
   if (fields.qty) parts.push(`QT: ${meta.qty}`);
+  if (meta.paymentMode) parts.push(meta.paymentMode);
   if (fields.shipDate && meta.shipDate) parts.push(`Ship: ${meta.shipDate}`);
   if (fields.time) parts.push(stamp);
 
@@ -671,6 +681,28 @@ function drawCaptionTable(
     color: rgb(0.04, 0.06, 0.12),
   });
   void fontReg;
+}
+
+function drawMultiQtyStamp(page: PDFPage, xLeft: number, yTop: number, qty: number, fontBold: PDFFont) {
+  const txt = `QT: ${qty} CHECK!`;
+  const w = Math.max(62, txt.length * 5.2 + 12);
+  const h = 14;
+  page.drawRectangle({
+    x: xLeft,
+    y: yTop - h,
+    width: w,
+    height: h,
+    color: rgb(0.06, 0.09, 0.16),
+    borderColor: rgb(0.95, 0.45, 0.08),
+    borderWidth: 1,
+  });
+  page.drawText(txt, {
+    x: xLeft + 6,
+    y: yTop - h + 4,
+    size: 7.6,
+    font: fontBold,
+    color: rgb(1, 0.92, 0.4),
+  });
 }
 
 function drawPageNumberPill(page: PDFPage, xRight: number, yTop: number, num: number, fontBold: PDFFont) {
@@ -864,6 +896,7 @@ export async function cropShippingLabelsPdf(
         buyerName: "",
         buyerPin: "",
         buyerPhone: "",
+        paymentMode: "",
         hasInvoice: false,
         isInvoiceOnly: false,
         multiQty: false,
@@ -1137,6 +1170,10 @@ export async function cropShippingLabelsPdf(
           );
         }
 
+        if (opts.multiQtyBadge !== false && ref.meta.multiQty) {
+          drawMultiQtyStamp(currentPage, cellX + 4, cellY + cellH - 4, ref.meta.qty, fontBold);
+        }
+
         if (opts.pageNumbering) {
           drawPageNumberPill(currentPage, cellX + cellW - 4, cellY + cellH - 4, (opts.pageNumberStart || 1) + slotIdx, fontBold);
         }
@@ -1164,6 +1201,7 @@ export async function cropShippingLabelsPdf(
         orderId: ref.meta.orderId,
         buyerName: ref.meta.buyerName,
         buyerPin: ref.meta.buyerPin,
+        paymentMode: ref.meta.paymentMode,
         multiQty: ref.meta.multiQty,
         unrecognized,
         riskReasons: risks,
@@ -1292,6 +1330,10 @@ export async function cropShippingLabelsPdf(
         page.drawImage(qrImg, { x: pageW - 44, y: 5, width: 37, height: 37 });
       }
 
+      if (opts.multiQtyBadge !== false && ref.meta.multiQty) {
+        drawMultiQtyStamp(page, 7, pageH - 5, ref.meta.qty, fontBold);
+      }
+
       if (opts.pageNumbering) {
         drawPageNumberPill(page, pageW - 7, pageH - 5, (opts.pageNumberStart || 1) + idx, fontBold);
       }
@@ -1357,6 +1399,7 @@ export async function cropShippingLabelsPdf(
         orderId: ref.meta.orderId,
         buyerName: ref.meta.buyerName,
         buyerPin: ref.meta.buyerPin,
+        paymentMode: ref.meta.paymentMode,
         multiQty: ref.meta.multiQty,
         unrecognized,
         riskReasons: risks,

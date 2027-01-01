@@ -73,6 +73,7 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
   const [printSize, setPrintSize] = useState<LabelCropOptions["printSize"]>("thermal_4x6");
   const [sortBy, setSortBy] = useState<LabelCropOptions["sortBy"]>("courier_sku");
   const [multiLast, setMultiLast] = useState(true);
+  const [multiQtyBadge, setMultiQtyBadge] = useState(true);
   const [invoiceMode, setInvoiceMode] = useState<LabelCropOptions["invoiceMode"]>("none");
   const [invoiceScale, setInvoiceScale] = useState(1);
   const [skuOverlay, setSkuOverlay] = useState(true);
@@ -230,6 +231,7 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
         skuGroups: parsedSkuGroups,
         flaggedPlacement,
         multiLast,
+        multiQtyBadge,
         skuOverlay,
         captionInside,
         captionScale,
@@ -293,7 +295,7 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
     }, 140);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [market, printSize, sortBy, skuSortMode, parsedSkuGroups, flaggedPlacement, multiLast, invoiceMode, invoiceScale, skuOverlay, captionInside, captionScale, captionFields, pageNumbering, pageNumberStart, topMessage, topMessageBold, summaryPage, reviewRequest, cropMode]);
+  }, [market, printSize, sortBy, skuSortMode, parsedSkuGroups, flaggedPlacement, multiLast, multiQtyBadge, invoiceMode, invoiceScale, skuOverlay, captionInside, captionScale, captionFields, pageNumbering, pageNumberStart, topMessage, topMessageBold, summaryPage, reviewRequest, cropMode]);
 
   return (
     <div className="space-y-5">
@@ -479,6 +481,10 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
             <label className="inline-flex items-center gap-1.5">
               <input type="checkbox" checked={multiLast} onChange={(e) => setMultiLast(e.target.checked)} />
               Multi-QT Orders Last
+            </label>
+            <label className="inline-flex items-center gap-1.5">
+              <input type="checkbox" checked={multiQtyBadge} onChange={(e) => setMultiQtyBadge(e.target.checked)} />
+              Stamp [QT: N CHECK!] Badge
             </label>
             <label className="inline-flex items-center gap-1.5">
               <input type="checkbox" checked={pageNumbering} onChange={(e) => setPageNumbering(e.target.checked)} />
@@ -822,8 +828,13 @@ export const LabelCropperTool: React.FC<{ defaultMarket?: "auto" | SupportedLabe
                           </div>
                           {info && previewTab === "labels" && (
                             <>
-                              <div className="truncate px-0.5 text-[10px] font-semibold text-muted">
-                                {info.courier} · {info.sku}{info.size ? ` (${info.size})` : ""}
+                              <div className="flex items-center justify-between gap-1 truncate px-0.5 text-[10px] font-semibold text-muted">
+                                <span className="truncate">{info.courier} · {info.sku}{info.size ? ` (${info.size})` : ""}</span>
+                                {info.paymentMode && (
+                                  <span className={`shrink-0 rounded px-1 py-0.2 text-[9px] font-extrabold ${info.paymentMode === "COD" ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-900"}`}>
+                                    {info.paymentMode}
+                                  </span>
+                                )}
                               </div>
                               {info.riskReasons.length > 0 && (
                                 <div className="mt-0.5 truncate rounded bg-amber-50 px-1 py-0.5 text-[9px] font-bold text-amber-800">
@@ -1074,16 +1085,28 @@ export const ShipmentReportTool: React.FC = () => {
       } else {
         const parsed = await readSpreadsheetFile(file);
         const grid = parsed.sheets[parsed.sheetNames[0]] || [];
+        const hdr = (grid[0] || []).map((c) => String(c || "").toLowerCase().trim());
+        const col = (cands: string[], fallback: number) => {
+          const hit = hdr.findIndex((h) => cands.some((c) => h === c || h.includes(c)));
+          return hit >= 0 ? hit : fallback;
+        };
+        const orderCol = col(["order", "sub order", "order id"], 0);
+        const awbCol = col(["awb", "tracking", "waybill"], 1);
+        const courierCol = col(["courier", "logistics", "partner", "carrier"], 2);
+        const skuCol = col(["sku", "style", "product", "item"], 3);
+        const qtyCol = col(["qty", "quantity", "units"], 4);
+        const buyerCol = col(["buyer", "customer", "recipient", "name"], 5);
+
         for (let i = 1; i < grid.length; i++) {
           const r = grid[i];
           if (!r.some(Boolean)) continue;
           out.push({
-            orderId: r[0] || `ROW-${i}`,
-            awb: r[1] || "-",
-            courier: r[2] || "Courier",
-            sku: r[3] || "SKU",
-            qty: Number(r[4]) || 1,
-            buyer: r[5] || "-",
+            orderId: r[orderCol] || `ROW-${i}`,
+            awb: r[awbCol] || "-",
+            courier: r[courierCol] || "Courier",
+            sku: r[skuCol] || "SKU",
+            qty: Number(r[qtyCol]) || 1,
+            buyer: r[buyerCol] || "-",
           });
         }
       }
@@ -1506,7 +1529,9 @@ const WatermarkVideoRecorder: React.FC<{
   const [camLive, setCamLive] = useState(false);
   const [recording, setRecording] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [clips, setClips] = useState<Array<{ awb: string; url: string; ext: string; note: string; time: string; sizeKb: number }>>([]);
+  const [recordedBytes, setRecordedBytes] = useState(0);
+  const [snappedPhotos, setSnappedPhotos] = useState<Array<{ dataUrl: string; time: string; awb: string }>>([]);
+  const [clips, setClips] = useState<Array<{ awb: string; url: string; blob: Blob; ext: string; note: string; time: string; sizeKb: number }>>([]);
   const [status, setStatus] = useState("Click Detect / Preview Camera below, or hit Start Record (auto-detects USB/laptop webcam).");
   const [camWarn, setCamWarn] = useState("");
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1677,7 +1702,10 @@ const WatermarkVideoRecorder: React.FC<{
     const mimeUsed = mr.mimeType || format.mimeType || "video/webm";
 
     mr.ondataavailable = (ev) => {
-      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      if (ev.data && ev.data.size > 0) {
+        chunks.push(ev.data);
+        setRecordedBytes((b) => b + ev.data.size);
+      }
     };
     mr.onstop = () => {
       stopPreviewLoop();
@@ -1701,6 +1729,7 @@ const WatermarkVideoRecorder: React.FC<{
           awb: snap.awb,
           note: snap.note,
           url,
+          blob,
           ext: format.ext,
           time: new Date().toLocaleTimeString("en-IN"),
           sizeKb: Math.max(1, Math.round(blob.size / 1024)),
@@ -1712,12 +1741,38 @@ const WatermarkVideoRecorder: React.FC<{
     };
 
     recorderRef.current = mr;
+    setRecordedBytes(0);
     mr.start(400);
     setElapsedSec(0);
     setRecording(true);
     setStatus(camLive ? "Recording live camera + IST timestamp watermark..." : "Recording timestamped canvas proof feed...");
     secTimerRef.current = window.setInterval(() => setElapsedSec((s) => s + 1), 1000);
   };
+
+  const snapProofPhoto = () => {
+    renderHudFrame();
+    const c = canvasRef.current;
+    if (!c) return;
+    setSnappedPhotos((prev) => [{ dataUrl: c.toDataURL("image/png"), time: new Date().toLocaleTimeString("en-IN"), awb }, ...prev.slice(0, 5)]);
+  };
+
+  const downloadClaimEvidenceZip = async (clip: { awb: string; blob: Blob; ext: string; note: string; time: string }) => {
+    const zip = new JSZip();
+    const safeAwb = clip.awb.replace(/[^a-z0-9_-]/gi, "_");
+    zip.file(`${mode}-${safeAwb}.${clip.ext}`, clip.blob);
+    snappedPhotos.forEach((p, idx) => {
+      const b64 = p.dataUrl.split(",")[1];
+      if (b64) zip.file(`proof-photo-${idx + 1}-${safeAwb}.png`, b64, { base64: true });
+    });
+    zip.file(
+      "claim-summary.txt",
+      `Marketplace Claim Evidence Pack\nAWB/Order: ${clip.awb}\nFinding: ${clip.note}\nRecorded At: ${clip.time}\nSnapshots Included: ${snappedPhotos.length}\nPortal Rules: Amazon SAFE-T / Flipkart SPF / Meesho Claim <= 20 MB continuous clip.`,
+    );
+    const zipBlob = await zip.generateAsync({ type: "blob" });
+    downloadBlob(zipBlob, `${mode}-evidence-${safeAwb}.zip`);
+  };
+
+  const liveMb = recordedBytes / (1024 * 1024);
 
   const stopRecording = () => {
     const mr = recorderRef.current;
@@ -1796,7 +1851,12 @@ const WatermarkVideoRecorder: React.FC<{
         </div>
         {camWarn && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">{camWarn}</p>}
         <p className="text-xs font-medium text-muted">{status}</p>
-        <div className="flex gap-3">
+        {recording && (
+          <div className={`rounded-xl px-3 py-2 text-xs font-bold ${liveMb >= 18 ? "bg-rose-50 text-rose-800" : liveMb >= 14 ? "bg-amber-50 text-amber-900" : "bg-soft text-slate-800"}`}>
+            Live Clip Size: {liveMb.toFixed(2)} MB / 20 MB SAFE-T &amp; Meesho Limit {liveMb >= 18 ? "— Stop soon to stay portal-uploadable!" : ""}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2">
           {!recording ? (
             <button type="button" onClick={startRecording} className="btn btn-accent flex-1">
               <Camera className="h-4 w-4" /> Start {mode === "packing" ? "Packing" : "Unboxing"} Record
@@ -1806,7 +1866,22 @@ const WatermarkVideoRecorder: React.FC<{
               <Square className="h-4 w-4" /> Stop &amp; Save Clip ({elapsedSec}s)
             </button>
           )}
+          <button type="button" onClick={snapProofPhoto} className="btn btn-ghost text-xs">
+            <Camera className="h-4 w-4" /> Snap Photo (.png)
+          </button>
         </div>
+        {snappedPhotos.length > 0 && (
+          <div className="space-y-1.5 rounded-xl border border-line bg-soft/50 p-2.5">
+            <div className="text-[11px] font-bold text-brand">Captured Stamped Proof Photos ({snappedPhotos.length})</div>
+            <div className="flex flex-wrap gap-2">
+              {snappedPhotos.map((p, idx) => (
+                <a key={idx} href={p.dataUrl} download={`${mode}-photo-${idx + 1}.png`} title={`Download Proof Photo #${idx + 1}`}>
+                  <img src={p.dataUrl} alt={`Proof ${idx + 1}`} className="h-12 w-20 rounded border border-line object-cover" />
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
         {mode === "return" && (
           <div className="space-y-2">
             <button
@@ -1846,9 +1921,14 @@ const WatermarkVideoRecorder: React.FC<{
                   <div className="font-bold text-brand">{c.awb}</div>
                   <div className="text-muted">{c.note} · {c.time} · {c.sizeKb} KB</div>
                 </div>
-                <a href={c.url} download={`${mode}-${c.awb.replace(/[^a-z0-9]/gi, "_")}.${c.ext}`} className="btn btn-primary py-1.5 text-xs">
-                  <Download className="h-3.5 w-3.5" /> Download .{c.ext}
-                </a>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => void downloadClaimEvidenceZip(c)} className="btn btn-accent py-1.5 text-xs">
+                    <Download className="h-3.5 w-3.5" /> Evidence .zip
+                  </button>
+                  <a href={c.url} download={`${mode}-${c.awb.replace(/[^a-z0-9]/gi, "_")}.${c.ext}`} className="btn btn-primary py-1.5 text-xs">
+                    <Download className="h-3.5 w-3.5" /> Download .{c.ext}
+                  </a>
+                </div>
               </div>
               <video src={c.url} controls playsInline className="w-full max-h-48 rounded-lg bg-slate-950" />
             </div>

@@ -355,6 +355,13 @@ Kindly investigate and update us with the resolution.`,
     },
   };
 
+  const slaNote =
+    mkt === "amazon"
+      ? "SLA Rule: File Amazon SAFE-T Claim within 7-15 days of return receipt with clear 4-side photo & <=20 MB unpacking video showing tracking ID."
+      : mkt === "flipkart"
+        ? "SLA Rule: Raise Flipkart SPF Claim within 14 days of return/RTO delivery with shipping label + intact outer polybag proof."
+        : "SLA Rule: File Meesho Return/RTO claim within 7 days with continuous unpacking video (<=25 MB) + 8-side parcel photos. Reopen bot-closed tickets within 48h.";
+
   const t = templates[cat] || templates.other;
   return {
     mode: "smart-template",
@@ -362,6 +369,6 @@ Kindly investigate and update us with the resolution.`,
     subject: t.subject,
     description: t.body,
     checklist: t.checklist,
-    priorityNote: "Tip: Attach timestamped proof in your first reply to avoid automated ticket closure.",
+    priorityNote: slaNote,
   };
 }

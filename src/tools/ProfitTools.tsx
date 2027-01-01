@@ -198,11 +198,18 @@ export const PaymentReconciliationTool: React.FC = () => {
 
         {parsed && (
           <>
-            <div className="grid gap-3 sm:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-5">
               <div className="rounded-2xl bg-soft p-3.5"><div className="text-xs text-muted font-bold">Gross Sales</div><div className="text-xl font-black text-brand">₹{parsed.metrics.grossSales.toLocaleString("en-IN")}</div></div>
-              <div className="rounded-2xl bg-soft p-3.5"><div className="text-xs text-muted font-bold">Fees &amp; Logistics</div><div className="text-xl font-black text-rose-700">₹{parsed.metrics.totalDeductions.toLocaleString("en-IN")}</div></div>
+              <div className="rounded-2xl bg-soft p-3.5"><div className="text-xs text-muted font-bold">Permanent Fees &amp; Logistics</div><div className="text-xl font-black text-rose-700">₹{parsed.metrics.permanentFees.toLocaleString("en-IN")}</div></div>
+              <div className="rounded-2xl bg-cyan-50 p-3.5"><div className="text-xs text-cyan-800 font-bold">Recoverable TCS/TDS</div><div className="text-xl font-black text-cyan-900">₹{parsed.metrics.totalTaxWithheld.toLocaleString("en-IN")}</div></div>
               <div className="rounded-2xl bg-emerald-50 p-3.5"><div className="text-xs text-emerald-800 font-bold">Net Bank Settlement</div><div className="text-xl font-black text-emerald-900">₹{parsed.metrics.netSettlement.toLocaleString("en-IN")}</div></div>
-              <div className="rounded-2xl bg-amber-50 p-3.5"><div className="text-xs text-amber-800 font-bold">Loss Orders ({parsed.metrics.returnRatePct}% Ret)</div><div className="text-xl font-black text-amber-900">{parsed.metrics.lossOrderCount} / {parsed.metrics.totalOrders}</div></div>
+              <div className="rounded-2xl bg-amber-50 p-3.5">
+                <div className="text-xs text-amber-800 font-bold">Loss ({parsed.metrics.returnRatePct}% Ret)</div>
+                <div className="text-xl font-black text-amber-900">{parsed.metrics.lossOrderCount} / {parsed.metrics.totalOrders}</div>
+                {parsed.metrics.unpaidDeliveredCount > 0 && (
+                  <div className="mt-0.5 text-[10px] font-bold text-rose-700">{parsed.metrics.unpaidDeliveredCount} unpaid Delivered (₹{parsed.metrics.unpaidDeliveredValue})</div>
+                )}
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -220,7 +227,10 @@ export const PaymentReconciliationTool: React.FC = () => {
                 onClick={() =>
                   exportSheetsToXlsx(
                     {
-                      Orders: [["Order ID", "SKU", "Status", "Gross ₹", "Deductions ₹", "Payout ₹", "COGS ₹", "Net Profit ₹"], ...parsed.orders.map((o) => [o.orderId, o.sku, o.status, o.gross, o.deductions, o.payout, o.cogs, o.netProfit])],
+                      Orders: [
+                        ["Order ID", "SKU", "Status", "Gross ₹", "Deductions ₹", "TCS/TDS ₹", "Payout ₹", "COGS ₹", "Net Profit ₹", "Unpaid Delivered"],
+                        ...parsed.orders.map((o) => [o.orderId, o.sku, o.status, o.gross, o.deductions, o.taxWithheld, o.payout, o.cogs, o.netProfit, o.isUnpaidDelivered ? "YES" : "NO"]),
+                      ],
                       SKU_Summary: [["SKU", "Orders", "Returns", "Gross ₹", "Net Payout ₹", "True Profit ₹"], ...parsed.skuSummary.map((s) => [s.sku, s.orders, s.returns, round2(s.gross), round2(s.payout), round2(s.profit)])],
                     },
                     "payment-reconciliation-report.xlsx",
@@ -309,6 +319,9 @@ export const MarketplaceProfitCalculatorTool: React.FC = () => {
   const [returnPct, setReturnPct] = useState(12);
   const [rtoPct, setRtoPct] = useState(6);
   const [rtoPkgLoss, setRtoPkgLoss] = useState(15);
+  const [amazonClosingAutoTier, setAmazonClosingAutoTier] = useState(true);
+  const [flipkartCodMode, setFlipkartCodMode] = useState(false);
+  const [meeshoZeroRto, setMeeshoZeroRto] = useState(true);
 
   const quotes = useMemo(
     () =>
@@ -326,10 +339,14 @@ export const MarketplaceProfitCalculatorTool: React.FC = () => {
         returnPct,
         rtoPct,
         rtoPkgLoss,
+        amazonClosingAutoTier,
+        flipkartCodMode,
+        meeshoZeroRto,
         rateCards,
       }),
-    [purchaseInclGst, gstPct, weightGrams, packagingCost, lengthCm, breadthCm, heightCm, desiredProfit, customSellingPrice, adsMiscPct, returnPct, rtoPct, rtoPkgLoss, rateCards],
+    [purchaseInclGst, gstPct, weightGrams, packagingCost, lengthCm, breadthCm, heightCm, desiredProfit, customSellingPrice, adsMiscPct, returnPct, rtoPct, rtoPkgLoss, amazonClosingAutoTier, flipkartCodMode, meeshoZeroRto, rateCards],
   );
+  const apparelGstJumpWarn = gstPct === 5 && quotes.some((q) => !q.zeroDeliveryRate && q.suggestedPrice > 2500);
 
   return (
     <div className="space-y-5">
@@ -424,6 +441,25 @@ export const MarketplaceProfitCalculatorTool: React.FC = () => {
         <div><label className="label">RTO % (1-way fail)</label><input type="number" className="input" value={rtoPct} onChange={(e) => setRtoPct(Number(e.target.value))} /></div>
         <div><label className="label">Return Damage ₹</label><input type="number" className="input" value={rtoPkgLoss} onChange={(e) => setRtoPkgLoss(Number(e.target.value))} /></div>
         </div>
+        <div className="flex flex-wrap gap-4 border-t border-line pt-2 text-xs font-semibold text-slate-700">
+          <label className="inline-flex items-center gap-1.5">
+            <input type="checkbox" checked={amazonClosingAutoTier} onChange={(e) => setAmazonClosingAutoTier(e.target.checked)} />
+            Amazon Auto Closing Tier (₹4 / ₹9 / ₹30 / ₹61)
+          </label>
+          <label className="inline-flex items-center gap-1.5">
+            <input type="checkbox" checked={flipkartCodMode} onChange={(e) => setFlipkartCodMode(e.target.checked)} />
+            Flipkart COD Collection (+2%)
+          </label>
+          <label className="inline-flex items-center gap-1.5">
+            <input type="checkbox" checked={meeshoZeroRto} onChange={(e) => setMeeshoZeroRto(e.target.checked)} />
+            Meesho ₹0 RTO Courier Charge
+          </label>
+        </div>
+        {apparelGstJumpWarn && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+            GST Apparel Slab Alert: Suggested selling price exceeds ₹2,500 — switch Product GST from 5% to 18% if selling apparel/garments above ₹2,500.
+          </div>
+        )}
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -545,11 +581,12 @@ export const AdsReportAnalyzerTool: React.FC = () => {
 
         {report && (
           <>
-            <div className="grid gap-3 sm:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-5">
               <div className="rounded-xl bg-soft p-3"><div className="text-xs text-muted font-bold">Total Ad Spend</div><div className="text-xl font-black text-brand">₹{report.totalSpend}</div></div>
               <div className="rounded-xl bg-soft p-3"><div className="text-xs text-muted font-bold">Ad Sales</div><div className="text-xl font-black text-emerald-700">₹{report.totalSales}</div></div>
               <div className="rounded-xl bg-rose-50 p-3 text-rose-800"><div className="text-xs font-bold">0-Sale Wasted Spend</div><div className="text-xl font-black">₹{report.wastedSpend}</div></div>
               <div className="rounded-xl bg-cream p-3"><div className="text-xs font-bold text-accent-dark">Break-Even ACOS Ceiling</div><div className="text-xl font-black text-brand">{report.breakEvenAcos}%</div></div>
+              <div className="rounded-xl bg-soft p-3"><div className="text-xs text-muted font-bold">Funnel CTR / CVR</div><div className="text-sm font-black text-brand">{report.avgCtrPct !== null ? `${report.avgCtrPct}% CTR` : "No Impr."} · {report.avgCvrPct !== null ? `${report.avgCvrPct}% CVR` : "—"}</div></div>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               {(() => {
@@ -569,7 +606,16 @@ export const AdsReportAnalyzerTool: React.FC = () => {
                 type="button"
                 onClick={() =>
                   exportSheetsToXlsx(
-                    { AdsAudit: [["Keyword/Campaign", "Clicks", "Spend", "Orders", "Sales", "ACOS %", "Action"], ...report.items.map((x) => [x.term, x.clicks, x.spend, x.orders, x.sales, x.acos, x.action])] },
+                    {
+                      AdsAudit: [
+                        ["Keyword/Campaign", "Impressions", "Clicks", "CTR %", "Spend", "Orders", "CVR %", "Sales", "ACOS %", "Diagnosis"],
+                        ...report.items.map((x) => [x.term, x.impressions, x.clicks, x.ctrPct ?? "-", x.spend, x.orders, x.cvrPct ?? "-", x.sales, x.acos, x.funnelDiagnosis]),
+                      ],
+                      Negative_Exact_Bulk: [
+                        ["Keyword / Search Term", "Match Type", "Spend Wasted ₹", "Clicks"],
+                        ...report.items.filter((x) => x.sales === 0 && x.spend > 0).map((x) => [x.term, "Negative Exact", x.spend, x.clicks]),
+                      ],
+                    },
                     "ads-report-action-plan.xlsx",
                   )
                 }
@@ -581,17 +627,18 @@ export const AdsReportAnalyzerTool: React.FC = () => {
             <div className="overflow-x-auto rounded-xl border border-line">
               <table className="w-full text-left text-xs">
                 <thead className="bg-soft font-bold">
-                  <tr><th className="p-2.5">Keyword / Campaign</th><th className="p-2.5">Spend ₹</th><th className="p-2.5">Orders</th><th className="p-2.5">Sales ₹</th><th className="p-2.5">ACOS %</th><th className="p-2.5">Recommended Action</th></tr>
+                  <tr><th className="p-2.5">Keyword / Campaign</th><th className="p-2.5">Clicks</th><th className="p-2.5">Spend ₹</th><th className="p-2.5">Orders</th><th className="p-2.5">Sales ₹</th><th className="p-2.5">ACOS / CTR / CVR</th><th className="p-2.5">Recommended Action</th></tr>
                 </thead>
                 <tbody className="divide-y divide-line">
                   {report.items.map((item, idx) => (
                     <tr key={idx}>
                       <td className="p-2.5 font-bold">{item.term}</td>
+                      <td className="p-2.5">{item.clicks}</td>
                       <td className="p-2.5">₹{item.spend}</td>
                       <td className="p-2.5">{item.orders}</td>
                       <td className="p-2.5">₹{item.sales}</td>
-                      <td className="p-2.5 font-mono">{item.acos}%</td>
-                      <td className="p-2.5"><span className={`chip ${item.action.startsWith("SCALE") ? "bg-emerald-50 text-emerald-700" : item.action.startsWith("PAUSE") ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-800"}`}>{item.action}</span></td>
+                      <td className="p-2.5 font-mono">{item.acos}%{item.ctrPct !== null ? ` · CTR ${item.ctrPct}%` : ""}{item.cvrPct !== null ? ` · CVR ${item.cvrPct}%` : ""}</td>
+                      <td className="p-2.5"><span className={`chip ${item.action.startsWith("SCALE") ? "bg-emerald-50 text-emerald-700" : item.action.startsWith("PAUSE") ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-800"}`}>{item.funnelDiagnosis}</span></td>
                     </tr>
                   ))}
                 </tbody>
@@ -632,7 +679,7 @@ export const ReturnReportAnalyzerTool: React.FC = () => {
             disabled={!items.length}
             onClick={() =>
               exportSheetsToXlsx(
-                { ReturnAudit: [["SKU", "Returns", "Fee Loss ₹", "Top Reasons"], ...items.map((x) => [x.sku, x.count, x.feeLoss, Object.entries(x.reasons).map(([r, n]) => `${r} (${n})`).join("; ")])] },
+                { ReturnAudit: [["SKU", "Total Returns", "Customer Returns", "Courier RTO", "Fee Loss ₹", "Top Reasons"], ...items.map((x) => [x.sku, x.count, x.customerReturnCount, x.rtoCount, x.feeLoss, Object.entries(x.reasons).map(([r, n]) => `${r} (${n})`).join("; ")])] },
                 "return-report-sku-breakdown.xlsx",
               )
             }
@@ -644,19 +691,27 @@ export const ReturnReportAnalyzerTool: React.FC = () => {
 
         {items.length === 0 ? (
           <p className="rounded-xl bg-soft p-3 text-xs text-muted">
-            Upload your Amazon, Flipkart, or Meesho Return Report (.csv / .xlsx) above to inspect high-return SKUs and loss estimates.
+            Upload your Amazon, Flipkart, or Meesho Return Report (.csv / .xlsx) above to inspect high-return SKUs, Customer Return vs Courier RTO split, and loss estimates.
           </p>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-line">
             <table className="w-full text-left text-xs">
-              <thead className="bg-soft font-bold"><tr><th className="p-2.5">SKU</th><th className="p-2.5">Total Returns</th><th className="p-2.5">Est. Reverse Fee Loss</th><th className="p-2.5">Customer Reasons</th></tr></thead>
+              <thead className="bg-soft font-bold"><tr><th className="p-2.5">SKU</th><th className="p-2.5">Total Returns</th><th className="p-2.5">Cust. Return vs RTO</th><th className="p-2.5">Est. Reverse Fee Loss</th><th className="p-2.5">Customer Reasons</th></tr></thead>
               <tbody className="divide-y divide-line">
                 {items.map((r) => (
                   <tr key={r.sku}>
                     <td className="p-2.5 font-mono font-bold text-brand">{r.sku}</td>
                     <td className="p-2.5 font-black text-rose-700">{r.count}</td>
+                    <td className="p-2.5">{r.customerReturnCount} Cust · {r.rtoCount} RTO</td>
                     <td className="p-2.5 font-bold">₹{r.feeLoss}</td>
-                    <td className="p-2.5 text-muted">{Object.entries(r.reasons).map(([k, v]) => `${k} (${v})`).join(", ")}</td>
+                    <td className="p-2.5 text-muted">
+                      {Object.entries(r.reasons).map(([k, v]) => `${k} (${v})`).join(", ")}
+                      {r.sizeFitCount > 0 && (
+                        <Link to="/tools/size-chart-maker" className="ml-2 font-bold text-accent-dark underline">
+                          Fix Size Chart →
+                        </Link>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -675,6 +730,7 @@ export const WeightDisputeCheckerTool: React.FC = () => {
   const vault = useMemo(() => loadSellerProfile(), []);
   const [rows, setRows] = useState<string[][]>([]);
   const [skuWtMapText, setSkuWtMapText] = useState(() => vault.skuWeightsText || "KURTI-BLU-M=380, TEE-BLK-L=260, SAREE-RED-01=480");
+  const [skuDimsMapText, setSkuDimsMapText] = useState("KURTI-BLU-M=28x22x4, TEE-BLK-L=25x20x3");
   const [savedVault, setSavedVault] = useState(false);
 
   const wtMap = useMemo(() => {
@@ -686,12 +742,25 @@ export const WeightDisputeCheckerTool: React.FC = () => {
     return m;
   }, [skuWtMapText]);
 
-  const audit = useMemo(() => checkWeightDisputes(rows, wtMap), [rows, wtMap]);
+  const dimsMap = useMemo(() => {
+    const m: Record<string, { l: number; b: number; h: number }> = {};
+    skuDimsMapText.split(",").forEach((p) => {
+      const [k, v] = p.split("=").map((s) => s.trim());
+      if (!k || !v) return;
+      const parts = v.toLowerCase().split(/[x*×]/).map((n) => Number(n.trim()));
+      if (parts.length === 3 && parts.every((n) => Number.isFinite(n) && n > 0)) {
+        m[k] = { l: parts[0], b: parts[1], h: parts[2] };
+      }
+    });
+    return m;
+  }, [skuDimsMapText]);
+
+  const audit = useMemo(() => checkWeightDisputes(rows, wtMap, dimsMap), [rows, wtMap, dimsMap]);
 
   return (
     <div className="space-y-4">
       <div className="card space-y-4 p-5">
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-3 md:grid-cols-3">
           <div>
             <label className="label">Upload Shipping / Billing Weight CSV/XLSX</label>
             <input
@@ -725,6 +794,13 @@ export const WeightDisputeCheckerTool: React.FC = () => {
               </button>
             </div>
           </div>
+          <div>
+            <label className="label">Packed Box Dimensions (SKU=LxBxH cm)</label>
+            <input className="input font-mono text-xs" value={skuDimsMapText} onChange={(e) => setSkuDimsMapText(e.target.value)} placeholder="KURTI-BLU-M=28x22x4" />
+          </div>
+        </div>
+        <div className="rounded-xl border border-cyan-200 bg-cyan-50 px-3 py-2 text-[11px] text-cyan-950">
+          <strong>Dispute Proof Checklist (Flipkart / Meesho / Shiprocket):</strong> Capture 2 photos before raising ticket — (1) Packet on calibrated digital scale with clear AWB barcode, (2) Measuring tape showing L × B × H (cm) to prove Volumetric Wt = (L×B×H)/5000.
         </div>
 
         {audit && (
@@ -739,7 +815,7 @@ export const WeightDisputeCheckerTool: React.FC = () => {
                   type="button"
                   onClick={() =>
                     exportSheetsToXlsx(
-                      { WeightClaims: [["Order ID", "SKU", "True Weight (g)", "Billed Weight (g)", "Billed Fee ₹", "Overcharge Claim ₹"], ...audit.disputes.map((d) => [d.orderId, d.sku, d.trueG, d.billedG, d.billedFee, d.overcharge])] },
+                      { WeightClaims: [["Order ID", "SKU", "Dead Wt (g)", "Volumetric Wt (g)", "Applicable True Wt (g)", "Billed Wt (g)", "Overcharge Claim ₹"], ...audit.disputes.map((d) => [d.orderId, d.sku, d.deadG, d.trueVolG, d.trueG, d.billedG, d.overcharge])] },
                       "weight-dispute-claims.xlsx",
                     )
                   }
@@ -759,13 +835,13 @@ export const WeightDisputeCheckerTool: React.FC = () => {
             </div>
             <div className="overflow-x-auto rounded-xl border border-line">
               <table className="w-full text-left text-xs">
-                <thead className="bg-soft font-bold"><tr><th className="p-2.5">Order ID</th><th className="p-2.5">SKU</th><th className="p-2.5">True Wt</th><th className="p-2.5">Billed Wt</th><th className="p-2.5">Overcharge Est.</th></tr></thead>
+                <thead className="bg-soft font-bold"><tr><th className="p-2.5">Order ID</th><th className="p-2.5">SKU</th><th className="p-2.5">Applicable True Wt (Dead / Vol)</th><th className="p-2.5">Billed Wt</th><th className="p-2.5">Overcharge Est.</th></tr></thead>
                 <tbody className="divide-y divide-line">
                   {audit.disputes.map((d) => (
                     <tr key={d.orderId}>
                       <td className="p-2.5 font-mono font-bold">{d.orderId}</td>
                       <td className="p-2.5">{d.sku}</td>
-                      <td className="p-2.5 text-emerald-700 font-bold">{d.trueG} g</td>
+                      <td className="p-2.5 text-emerald-700 font-bold">{d.trueG} g {d.trueVolG > d.deadG ? `(Vol ${d.trueVolG}g)` : ""}</td>
                       <td className="p-2.5 text-rose-700 font-bold">{d.billedG} g</td>
                       <td className="p-2.5 font-black">₹{d.overcharge}</td>
                     </tr>

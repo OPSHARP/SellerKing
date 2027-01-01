@@ -3,8 +3,32 @@ import { Download, Search } from "lucide-react";
 import { calcLoanEmi, round2 } from "../engines/calculators";
 import { exportSheetsToXlsx, downloadTextFile, readSpreadsheetFile, toCsvString } from "../engines/csvXlsx";
 import { analyzeBankStatementRows, detectDuplicates, parseFlexibleDateMs } from "../engines/reconcile";
+import { extractPdfPages } from "../engines/pdfEngine";
 import { trackToolCount } from "../components/ToolShell";
 import { isStaticOnlyHost } from "../services/runtime";
+
+function parseBankPdfTextToRows(pages: Awaited<ReturnType<typeof extractPdfPages>>): string[][] {
+  const out: string[][] = [["Date", "Narration", "Debit", "Credit"]];
+  const dateLineRe = /^(\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{1,2}[-\s][A-Za-z]{3}[-\s]\d{2,4})\s+(.+)$/;
+  const amtRe = /(\d[\d,]*\.\d{2})\b/g;
+  for (const p of pages) {
+    for (const ln of p.lines) {
+      const m = ln.text.trim().match(dateLineRe);
+      if (!m) continue;
+      const dateStr = m[1];
+      const rest = m[2];
+      const amts = [...rest.matchAll(amtRe)].map((x) => x[1].replace(/,/g, ""));
+      if (!amts.length) continue;
+      const narr = rest.replace(amtRe, "").replace(/\s+/g, " ").trim() || "Bank Entry";
+      const val = amts[0];
+      const isCredit =
+        /\bcr\b|credit|neft|imps|rtgs|settlement|payout|amazon|flipkart|meesho|razorpay/i.test(rest) &&
+        !/\bdr\b|debit|withdrawal|charge|fee/i.test(rest);
+      out.push([dateStr, narr, isCredit ? "0" : val, isCredit ? val : "0"]);
+    }
+  }
+  return out;
+}
 
 /* =========================================================================
  * 53. IFSC CODE & BANK BRANCH FINDER
@@ -226,31 +250,51 @@ export const BusinessLoanEmiTool: React.FC = () => {
  * ========================================================================= */
 export const BankStatementAnalyserTool: React.FC = () => {
   const [rows, setRows] = useState<string[][]>([]);
+  const [pdfPassword, setPdfPassword] = useState("");
+  const [errMsg, setErrMsg] = useState("");
   const analysis = useMemo(() => analyzeBankStatementRows(rows), [rows]);
+
+  const handleUpload = async (f: File) => {
+    setErrMsg("");
+    try {
+      if (f.name.toLowerCase().endsWith(".pdf")) {
+        const pages = await extractPdfPages(new Uint8Array(await f.arrayBuffer()), pdfPassword || undefined);
+        const parsed = parseBankPdfTextToRows(pages);
+        if (parsed.length < 2) {
+          setErrMsg("No date-stamped statement lines found in PDF. Try uploading CSV/XLSX from netbanking.");
+        }
+        setRows(parsed);
+      } else {
+        const s = await readSpreadsheetFile(f);
+        setRows(s.sheets[s.sheetNames[0]] || []);
+      }
+      trackToolCount("bank-statement-analyser");
+    } catch {
+      setErrMsg("Unable to read statement. If this PDF is password-protected, enter the password first.");
+    }
+  };
 
   return (
     <div className="space-y-4">
       <div className="card space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <input
-            type="file"
-            accept=".csv,.xlsx,.xls"
-            className="input max-w-md text-xs"
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              const s = await readSpreadsheetFile(f);
-              setRows(s.sheets[s.sheetNames[0]] || []);
-              trackToolCount("bank-statement-analyser");
-            }}
-          />
-          {!analysis && (
-          <p className="text-xs text-muted">
-            Upload an HDFC, ICICI, SBI, or Axis bank statement (.csv / .xlsx) above to categorize payouts, taxes, courier &amp; supplier cashflows.
-          </p>
-        )}
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="file"
+              accept=".csv,.xlsx,.xls,.pdf"
+              className="input max-w-xs text-xs"
+              onChange={(e) => e.target.files?.[0] && handleUpload(e.target.files[0])}
+            />
+            <input
+              type="password"
+              className="input w-48 text-xs"
+              placeholder="PDF Password (optional)"
+              value={pdfPassword}
+              onChange={(e) => setPdfPassword(e.target.value)}
+            />
+          </div>
 
-        {analysis && (
+          {analysis && (
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -286,9 +330,10 @@ export const BankStatementAnalyserTool: React.FC = () => {
           )}
         </div>
 
+        {errMsg && <p className="rounded-xl bg-rose-50 p-3 text-xs font-semibold text-rose-800">{errMsg}</p>}
         {!analysis && (
           <p className="text-xs text-muted">
-            Upload an HDFC, ICICI, SBI, or Axis bank statement (.csv / .xlsx) above to categorize payouts, taxes, courier &amp; supplier cashflows.
+            Upload an HDFC, ICICI, SBI, or Axis bank statement (.csv / .xlsx / password-protected .pdf) above to categorize payouts, taxes, courier &amp; supplier cashflows.
           </p>
         )}
 
@@ -319,37 +364,59 @@ export const BankStatementAnalyserTool: React.FC = () => {
  * ========================================================================= */
 export const BankStatementMergerTool: React.FC = () => {
   const [merged, setMerged] = useState<Array<{ date: string; desc: string; debit: number; credit: number }>>([]);
+  const [pdfPassword, setPdfPassword] = useState("");
+  const [errMsg, setErrMsg] = useState("");
 
   const handleFiles = async (list: FileList | null) => {
     if (!list) return;
+    setErrMsg("");
     const all: typeof merged = [];
     const seen = new Set<string>();
-    for (const f of Array.from(list)) {
-      const s = await readSpreadsheetFile(f);
-      const parsed = analyzeBankStatementRows(s.sheets[s.sheetNames[0]] || []);
-      parsed?.txns.forEach((t) => {
-        const key = `${t.date}|${t.desc.slice(0, 20)}|${t.debit}|${t.credit}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          all.push({ date: t.date, desc: t.desc, debit: t.debit, credit: t.credit });
+    try {
+      for (const f of Array.from(list)) {
+        let rawRows: string[][];
+        if (f.name.toLowerCase().endsWith(".pdf")) {
+          rawRows = parseBankPdfTextToRows(await extractPdfPages(new Uint8Array(await f.arrayBuffer()), pdfPassword || undefined));
+        } else {
+          const s = await readSpreadsheetFile(f);
+          rawRows = s.sheets[s.sheetNames[0]] || [];
         }
+        const parsed = analyzeBankStatementRows(rawRows);
+        parsed?.txns.forEach((t) => {
+          const key = `${t.date}|${t.desc.slice(0, 20)}|${t.debit}|${t.credit}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            all.push({ date: t.date, desc: t.desc, debit: t.debit, credit: t.credit });
+          }
+        });
+      }
+      all.sort((a, b) => {
+        const ta = parseFlexibleDateMs(a.date);
+        const tb = parseFlexibleDateMs(b.date);
+        if (ta !== null && tb !== null) return ta - tb;
+        return a.date.localeCompare(b.date);
       });
+      setMerged(all);
+      trackToolCount("bank-statement-merger");
+    } catch {
+      setErrMsg("Could not merge all files — check if any PDF requires its password.");
     }
-    all.sort((a, b) => {
-      const ta = parseFlexibleDateMs(a.date);
-      const tb = parseFlexibleDateMs(b.date);
-      if (ta !== null && tb !== null) return ta - tb;
-      return a.date.localeCompare(b.date);
-    });
-    setMerged(all);
-    trackToolCount("bank-statement-merger");
   };
 
   return (
     <div className="space-y-4">
       <div className="card space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <input type="file" multiple accept=".csv,.xlsx,.xls" className="input max-w-md text-xs" onChange={(e) => handleFiles(e.target.files)} />
+          <div className="flex flex-wrap items-center gap-2">
+            <input type="file" multiple accept=".csv,.xlsx,.xls,.pdf" className="input max-w-xs text-xs" onChange={(e) => handleFiles(e.target.files)} />
+            <input
+              type="password"
+              className="input w-48 text-xs"
+              placeholder="PDF Password (optional)"
+              value={pdfPassword}
+              onChange={(e) => setPdfPassword(e.target.value)}
+            />
+          </div>
           {merged.length > 0 && (
             <button
               type="button"
@@ -365,6 +432,7 @@ export const BankStatementMergerTool: React.FC = () => {
             </button>
           )}
         </div>
+        {errMsg && <p className="rounded-xl bg-rose-50 p-3 text-xs font-semibold text-rose-800">{errMsg}</p>}
         {merged.length > 0 && (
           <div className="max-h-72 overflow-auto rounded-xl border border-line text-xs">
             <table className="w-full text-left">

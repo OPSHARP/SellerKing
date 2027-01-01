@@ -142,7 +142,7 @@ function knockOutCornerBackground(data: Uint8ClampedArray, w: number, h: number,
 export async function processProductImage(
   file: File,
   opts: ImageProcessOptions
-): Promise<{ blob: Blob; dataUrl: string; sizeKb: number; width: number; height: number }> {
+): Promise<{ blob: Blob; dataUrl: string; sizeKb: number; width: number; height: number; subjectFillPct: number }> {
   const img = await loadImageElement(file);
   const srcCanvas = document.createElement("canvas");
   srcCanvas.width = img.naturalWidth || img.width;
@@ -280,6 +280,7 @@ export async function processProductImage(
     sizeKb: Math.round((blob.size / 1024) * 10) / 10,
     width: outCanvas.width,
     height: outCanvas.height,
+    subjectFillPct: Math.round(Math.max(drawW / outCanvas.width, drawH / outCanvas.height) * 100),
   };
 }
 

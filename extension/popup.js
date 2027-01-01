@@ -127,9 +127,9 @@ document.getElementById("btnScanPage").addEventListener("click", async () => {
 btnExportCsv.addEventListener("click", () => {
   if (!lastScanRows.length) return;
   const csv = [
-    "ASIN,Title,Price,Rating,Reviews,EstMonthlyUnits,EstMonthlyRevenue,OppScore,Fulfillment",
+    "ASIN,Title,Price,Rating,Reviews,EstMonthlyUnits,EstMonthlyRevenue,OppScore,Badge",
     ...lastScanRows.map((r) =>
-      [r.asin, `"${r.title.replace(/"/g, '""')}"`, r.price, r.rating, r.reviews, r.estMonthlyUnits, r.estRevenue, r.oppScore, r.isFba ? "FBA" : "FBM"].join(","),
+      [r.asin, `"${r.title.replace(/"/g, '""')}"`, r.price, r.rating, r.reviews, r.estMonthlyUnits, r.estRevenue, r.oppScore, r.badge || (r.isFba ? "FBA" : "FBM")].join(","),
     ),
   ].join("\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
@@ -184,6 +184,7 @@ document.getElementById("btnExtract").addEventListener("click", async () => {
         if (info.title) q.set("title", info.title.slice(0, 180));
         if (info.price) q.set("price", String(info.price));
         if (info.bsr) q.set("bsr", String(info.bsr));
+        if (info.topComplaint) q.set("complaint", info.topComplaint);
         if (info.url) q.set("url", info.url);
         params = `?${q.toString()}`;
       }

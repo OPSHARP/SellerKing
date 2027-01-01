@@ -293,30 +293,47 @@ export const ImageToPdfTool: React.FC = () => {
  * ========================================================================= */
 export const PdfToExcelConverterTool: React.FC = () => {
   const [table, setTable] = useState<string[][]>([]);
+  const [pdfPassword, setPdfPassword] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
 
   const parsePdf = async (f: File) => {
-    const pages = await extractPdfPages(new Uint8Array(await f.arrayBuffer()));
-    const rows: string[][] = [["Page", "Market", "Courier", "AWB", "Order ID", "SKU", "Raw Line"]];
-    pages.forEach((p) => {
-      p.lines.forEach((ln) => {
-        rows.push([String(p.pageNumber), p.detectedMarket, p.courier, p.awb, p.orderId, p.sku, ln.text]);
+    setErrorMsg("");
+    try {
+      const pages = await extractPdfPages(new Uint8Array(await f.arrayBuffer()), pdfPassword || undefined);
+      const rows: string[][] = [["Page", "Market", "Courier", "AWB", "Order ID", "SKU", "Raw Line"]];
+      pages.forEach((p) => {
+        p.lines.forEach((ln) => {
+          rows.push([String(p.pageNumber), p.detectedMarket, p.courier, p.awb, p.orderId, p.sku, ln.text]);
+        });
       });
-    });
-    setTable(rows);
-    trackToolCount("pdf-to-excel-converter");
+      setTable(rows);
+      trackToolCount("pdf-to-excel-converter");
+    } catch {
+      setErrorMsg("Unable to open PDF. If encrypted, enter the PDF password first and re-select the file.");
+    }
   };
 
   return (
     <div className="space-y-4">
       <div className="card space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <input type="file" accept="application/pdf" className="input max-w-md text-xs" onChange={(e) => e.target.files?.[0] && parsePdf(e.target.files[0])} />
+          <div className="flex flex-wrap items-center gap-2">
+            <input type="file" accept="application/pdf" className="input max-w-xs text-xs" onChange={(e) => e.target.files?.[0] && parsePdf(e.target.files[0])} />
+            <input
+              type="password"
+              className="input w-48 text-xs"
+              placeholder="PDF Password (if locked)"
+              value={pdfPassword}
+              onChange={(e) => setPdfPassword(e.target.value)}
+            />
+          </div>
           {table.length > 1 && (
             <button type="button" onClick={() => exportSheetsToXlsx({ Extracted: table }, "pdf-extracted-table.xlsx")} className="btn btn-accent text-xs">
               <Download className="h-4 w-4" /> Download Extracted .xlsx ({table.length - 1} rows)
             </button>
           )}
         </div>
+        {errorMsg && <div className="rounded-xl bg-rose-50 p-3 text-xs font-semibold text-rose-800">{errorMsg}</div>}
         {table.length > 1 && (
           <div className="max-h-96 overflow-auto rounded-xl border border-line">
             <table className="w-full text-left text-xs">

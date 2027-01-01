@@ -150,17 +150,21 @@ export const AutoListingExtensionTool: React.FC = () => {
  * ========================================================================= */
 const BLANK_BULK_SHEETS = {
   meesho: [
-    ["Product Name", "Category", "MRP (Rs)", "Meesho Price (Rs)", "GST %", "HSN Code", "Weight (g)", "Color", "Size", "Fabric", "Origin", "Description"],
-    ["", "", "", "", "", "", "", "", "", "", "", ""],
+    ["Product Name", "Category", "MRP (Rs)", "Meesho Price (Rs)", "GST %", "HSN Code", "Weight (g)", "Color", "Size", "Fabric", "Origin", "Main Image URL", "Description"],
+    ["", "", "", "", "", "", "", "", "", "", "", "", ""],
   ],
   flipkart: [
-    ["Seller SKU ID", "Product Title", "Brand", "MRP", "Your Selling Price", "HSN", "Tax Code", "Package Weight (kg)", "Color", "Size", "Ideal For", "Search Keywords"],
-    ["", "", "", "", "", "", "", "", "", "", "", ""],
+    ["Seller SKU ID", "Product Title", "Brand", "MRP", "Your Selling Price", "HSN", "Tax Code", "Package Weight (kg)", "Color", "Size", "Ideal For", "Main Image URL", "Search Keywords"],
+    ["", "", "", "", "", "", "", "", "", "", "", "", ""],
+  ],
+  amazon: [
+    ["seller-sku", "item_name", "brand_name", "standard_price", "mrp", "hsn_code", "weight_grams", "quantity", "main_image_url", "bullet_point1", "country_of_origin"],
+    ["", "", "", "", "", "", "", "", "", "", ""],
   ],
 };
 
-export const BulkListingMakerTool: React.FC<{ defaultMarket?: "meesho" | "flipkart" }> = ({ defaultMarket = "meesho" }) => {
-  const [market, setMarket] = useState<"meesho" | "flipkart">(defaultMarket);
+export const BulkListingMakerTool: React.FC<{ defaultMarket?: "meesho" | "flipkart" | "amazon" }> = ({ defaultMarket = "meesho" }) => {
+  const [market, setMarket] = useState<"meesho" | "flipkart" | "amazon">(defaultMarket);
   const [rows, setRows] = useState<string[][]>(BLANK_BULK_SHEETS[defaultMarket]);
   const [fillCol, setFillCol] = useState(5);
   const [fillVal, setFillVal] = useState("INR / 5%");
@@ -174,12 +178,33 @@ export const BulkListingMakerTool: React.FC<{ defaultMarket?: "meesho" | "flipka
     setRows((prev) => prev.map((r, i) => (i === 0 ? r : r.map((v, c) => (c === fillCol ? fillVal : v)))));
   };
 
+  const urlWarnings = useMemo(() => {
+    const warns: string[] = [];
+    const imgCols = (rows[0] || [])
+      .map((h, i) => (/image|url|photo|img/i.test(h) ? i : -1))
+      .filter((i) => i >= 0);
+    rows.slice(1).forEach((r, rIdx) => {
+      r.forEach((cell, cIdx) => {
+        const val = (cell || "").trim();
+        if (!val) return;
+        const isUrlCell = imgCols.includes(cIdx) || /^https?:\/\//i.test(val);
+        if (!isUrlCell) return;
+        if (/^http:\/\//i.test(val)) {
+          warns.push(`Row #${rIdx + 1}: Non-HTTPS image URL (${val.slice(0, 36)}...) rejected by Amazon/Flipkart — use https://`);
+        } else if (/drive\.google\.com\/file\/d\/|\/view\b/i.test(val)) {
+          warns.push(`Row #${rIdx + 1}: Google Drive /view link fails marketplace flat-file upload — use direct image CDN URL (.jpg/.png).`);
+        }
+      });
+    });
+    return warns;
+  }, [rows]);
+
   return (
     <div className="space-y-4">
       <div className="card space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex gap-2">
-            {(["meesho", "flipkart"] as const).map((m) => (
+          <div className="flex flex-wrap gap-2">
+            {(["meesho", "flipkart", "amazon"] as const).map((m) => (
               <button
                 key={m}
                 type="button"
@@ -256,6 +281,12 @@ export const BulkListingMakerTool: React.FC<{ defaultMarket?: "meesho" | "flipka
             </tbody>
           </table>
         </div>
+        {urlWarnings.length > 0 && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 space-y-1">
+            <div className="font-extrabold">Image URL Validator Alerts ({urlWarnings.length}):</div>
+            {urlWarnings.slice(0, 5).map((w, i) => <div key={i}>{w}</div>)}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -467,6 +498,9 @@ export const MeeshoShippingReducerTool: React.FC = () => {
           </div>
         </div>
         {busy && <p className="text-xs font-bold text-accent-dark">Rendering framing variants...</p>}
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-950">
+          <strong>Marketplace Main-Image Guard:</strong> Use <strong>Pure White Backdrop (90% fill)</strong> as your primary image on Amazon/Flipkart/Meesho. Borders &amp; promo pills are for Meesho slab variants only — never upload promo badges as an Amazon Main Image!
+        </div>
         {variants.length > 0 && (
           <>
             <div className="flex justify-end">
@@ -668,7 +702,7 @@ export const ProductPhotoResizerTool: React.FC = () => {
   const [trimWhitespace, setTrimWhitespace] = useState(true);
   const [targetKb, setTargetKb] = useState(250);
   const [busy, setBusy] = useState(false);
-  const [outputs, setOutputs] = useState<Array<{ name: string; dataUrl: string; sizeKb: number; origKb: number; width: number; height: number; blob: Blob }>>([]);
+  const [outputs, setOutputs] = useState<Array<{ name: string; dataUrl: string; sizeKb: number; origKb: number; width: number; height: number; subjectFillPct?: number; blob: Blob }>>([]);
 
   const dims =
     preset === "amazon"
@@ -759,6 +793,11 @@ export const ProductPhotoResizerTool: React.FC = () => {
                 <img src={o.dataUrl} alt={o.name} className="mx-auto aspect-square w-full rounded-lg border border-line object-contain bg-white" />
                 <div className="mt-2 truncate font-bold text-brand">{o.name}</div>
                 <div className="text-muted">{o.width}×{o.height} · {o.sizeKb} KB {o.origKb > o.sizeKb ? `(saved ${round2(o.origKb - o.sizeKb)} KB)` : ""}</div>
+                {o.subjectFillPct !== undefined && (
+                  <div className={`mt-0.5 text-[11px] font-bold ${preset === "amazon" && o.subjectFillPct < 85 ? "text-amber-700" : "text-emerald-700"}`}>
+                    Frame Fill: {o.subjectFillPct}% {preset === "amazon" ? (o.subjectFillPct >= 85 ? "(Amazon ≥85% OK)" : "(Trim tighter for Amazon 85%)") : ""}
+                  </div>
+                )}
                 <button type="button" onClick={() => downloadBlob(o.blob, o.name)} className="btn btn-ghost mt-2 w-full py-1 text-xs">Download</button>
               </div>
             ))}
@@ -774,6 +813,7 @@ export const ProductPhotoResizerTool: React.FC = () => {
  * ========================================================================= */
 export const ProductWeightSizeRecorderTool: React.FC = () => {
   const [pasteInput, setPasteInput] = useState("KURTI-BLU-M, 340, 28, 22, 4\nSAREE-RED-01, 480, 32, 26, 5\nTEE-BLK-L, 260, 25, 20, 3");
+  const [copiedMsg, setCopiedMsg] = useState("");
 
   // Auto-parse pasted rows immediately on input change (no stale Enter-key loss!)
   const items = useMemo(() => {
@@ -792,11 +832,28 @@ export const ProductWeightSizeRecorderTool: React.FC = () => {
       });
   }, [pasteInput]);
 
+  const copyPortalSpecs = async (portal: "amazon" | "flipkart" | "meesho") => {
+    const lines = items.map((it) => {
+      if (portal === "amazon") return `${it.sku}\t${it.lNum} cm\t${it.bNum} cm\t${it.hNum} cm\t${it.billedG} g`;
+      if (portal === "flipkart") return `${it.sku}\t${round2(it.billedG / 1000)} kg\t${it.lNum}x${it.bNum}x${it.hNum} cm`;
+      return `${it.sku}\t${it.billedG} g`;
+    });
+    await navigator.clipboard.writeText(lines.join("\n")).catch(() => {});
+    setCopiedMsg(`Copied ${portal.toUpperCase()} units!`);
+    setTimeout(() => setCopiedMsg(""), 1800);
+  };
+
   return (
     <div className="grid gap-5 lg:grid-cols-12">
       <div className="card space-y-3 p-5 lg:col-span-5">
         <label className="label">Paste SKUs &amp; Packed Dims (Auto-commits live: SKU, Weight g, L cm, B cm, H cm)</label>
         <textarea rows={7} className="input font-mono text-xs" value={pasteInput} onChange={(e) => setPasteInput(e.target.value)} />
+        <div className="grid grid-cols-3 gap-1.5">
+          <button type="button" onClick={() => void copyPortalSpecs("amazon")} className="btn btn-ghost py-1.5 text-[11px]">Copy Amazon (cm/g)</button>
+          <button type="button" onClick={() => void copyPortalSpecs("flipkart")} className="btn btn-ghost py-1.5 text-[11px]">Copy Flipkart (kg/cm)</button>
+          <button type="button" onClick={() => void copyPortalSpecs("meesho")} className="btn btn-ghost py-1.5 text-[11px]">Copy Meesho (g)</button>
+        </div>
+        {copiedMsg && <div className="text-xs font-bold text-emerald-700">{copiedMsg}</div>}
         <button
           type="button"
           onClick={() => {

@@ -77,6 +77,7 @@ export function calcReturnLoss(
   reverseShipping: number,
   forwardShippingLoss: number,
   packagingDamagePerReturn: number,
+  rtoShippingLoss?: number,
 ) {
   const ret = Math.max(0, customerReturnPct) / 100;
   const rto = Math.max(0, rtoPct) / 100;
@@ -89,9 +90,10 @@ export function calcReturnLoss(
       message: "Returns + RTO add up to 100% or more — zero orders are delivered.",
     };
   }
+  const effRtoShip = rtoShippingLoss ?? forwardShippingLoss;
   const perHundredLoss =
     ret * 100 * (reverseShipping + forwardShippingLoss + packagingDamagePerReturn) +
-    rto * 100 * (forwardShippingLoss + Math.round(packagingDamagePerReturn * 0.4));
+    rto * 100 * (effRtoShip + Math.round(packagingDamagePerReturn * 0.4));
   const deliveredCount = deliveredFrac * 100;
   return {
     ok: true as const,
@@ -157,6 +159,13 @@ export interface MarketplaceQuote {
   zeroDeliveryRate?: boolean;
 }
 
+function resolveAmazonClosingTier(price: number): number {
+  if (price <= 250) return 4;
+  if (price <= 500) return 9;
+  if (price <= 1000) return 30;
+  return 61;
+}
+
 export function calcMarketplaceProfit(params: {
   purchaseInclGst: number;
   gstPct: number;
@@ -171,6 +180,9 @@ export function calcMarketplaceProfit(params: {
   returnPct: number;
   rtoPct: number;
   rtoPkgLoss: number;
+  amazonClosingAutoTier?: boolean;
+  flipkartCodMode?: boolean;
+  meeshoZeroRto?: boolean;
   rateCards?: Partial<Record<"Amazon.in" | "Flipkart" | "Meesho", MarketplaceRateOverride>>;
 }) {
   const purchaseInclGst = Math.max(0, params.purchaseInclGst);
@@ -210,10 +222,11 @@ export function calcMarketplaceProfit(params: {
 
   return baseCards.map((def): MarketplaceQuote => {
     const ov = params.rateCards?.[def.name];
+    const extraOtherPct = def.name === "Flipkart" && params.flipkartCodMode ? 2 : 0;
     const c = {
       name: def.name,
       refPct: ov?.refPct ?? def.refPct,
-      otherPct: ov?.otherPct ?? def.otherPct,
+      otherPct: (ov?.otherPct ?? def.otherPct) + extraOtherPct,
       closing: ov?.closingFee ?? def.closing,
       shipBase: ov?.shipBase ?? def.shipBase,
       shipAdd: ov?.shipAdd ?? def.shipAdd,
@@ -224,7 +237,8 @@ export function calcMarketplaceProfit(params: {
 
     const shipFee = c.shipBase + (slabs500g - 1) * c.shipAdd;
     const fwdLossAmt = shipFee * (c.fwdLossPct / 100) + c.rtoFee * 0.5;
-    const retLoss = calcReturnLoss(returnPct, rtoPct, c.revShip, fwdLossAmt, rtoPkgLoss);
+    const rtoShipAmt = c.name === "Meesho" && params.meeshoZeroRto ? 0 : undefined;
+    const retLoss = calcReturnLoss(returnPct, rtoPct, c.revShip, fwdLossAmt, rtoPkgLoss, rtoShipAmt);
     if (!retLoss.ok) {
       return {
         marketplace: c.name,
@@ -252,20 +266,33 @@ export function calcMarketplaceProfit(params: {
     // Net GST = SP*(gst/(100+gst)) - inputGstCredit
     const gstFrac = gstPct / (100 + gstPct);
     const varFrac = (c.refPct + c.otherPct + adsMiscPct) / 100 + gstFrac;
-    const fixedCosts =
-      c.closing + shipFee + packagingCost + returnDrain + baseCostExclGst;
-
     const denom = Math.max(0.15, 1 - varFrac);
+
+    let effectiveClosing = c.closing;
+    if (c.name === "Amazon.in" && params.amazonClosingAutoTier) {
+      const prelimSp = params.customSellingPrice && params.customSellingPrice > 0
+        ? params.customSellingPrice
+        : roundSellingPricePsychological((effectiveClosing + shipFee + packagingCost + returnDrain + baseCostExclGst + desiredProfit) / denom);
+      effectiveClosing = resolveAmazonClosingTier(prelimSp);
+    }
+
+    const fixedCosts =
+      effectiveClosing + shipFee + packagingCost + returnDrain + baseCostExclGst;
+
     const breakEven = fixedCosts / denom;
     const targetRaw = (fixedCosts + desiredProfit) / denom;
     const suggested = params.customSellingPrice && params.customSellingPrice > 0
       ? params.customSellingPrice
       : roundSellingPricePsychological(targetRaw);
 
+    if (c.name === "Amazon.in" && params.amazonClosingAutoTier) {
+      effectiveClosing = resolveAmazonClosingTier(suggested);
+    }
+
     const outputGst = suggested * gstFrac;
     const netGst = Math.max(0, outputGst - inputGstCredit);
     const commissionAmt = (suggested * c.refPct) / 100;
-    const otherFeeAmt = (suggested * c.otherPct) / 100 + c.closing;
+    const otherFeeAmt = (suggested * c.otherPct) / 100 + effectiveClosing;
     const adsAmt = (suggested * adsMiscPct) / 100;
     const grossSettlement = suggested - commissionAmt - otherFeeAmt - shipFee;
     const profitAtSuggested =
@@ -275,7 +302,7 @@ export function calcMarketplaceProfit(params: {
       marketplace: c.name,
       referralPct: c.refPct,
       otherPct: c.otherPct,
-      closingFee: c.closing,
+      closingFee: effectiveClosing,
       shippingFee: round2(shipFee),
       commissionAmt: round2(commissionAmt),
       otherFeeAmt: round2(otherFeeAmt),

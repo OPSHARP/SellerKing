@@ -240,14 +240,42 @@ export function parseCodOrders(rawInput: string | string[][]): {
     });
   });
 
+  const STATE_PIN_PREFIXES: Array<[RegExp, string[], string]> = [
+    [/\bdelhi\b/i, ["11"], "Delhi"],
+    [/\bharyana\b/i, ["12", "13"], "Haryana"],
+    [/\bpunjab\b/i, ["14", "15", "16"], "Punjab"],
+    [/\buttar pradesh\b/i, ["20", "21", "22", "23", "24", "25", "26", "27", "28"], "Uttar Pradesh"],
+    [/\brajasthan\b/i, ["30", "31", "32", "33", "34"], "Rajasthan"],
+    [/\bgujarat\b/i, ["36", "37", "38", "39"], "Gujarat"],
+    [/\bmaharashtra\b/i, ["40", "41", "42", "43", "44"], "Maharashtra"],
+    [/\bmadhya pradesh\b/i, ["45", "46", "47", "48"], "Madhya Pradesh"],
+    [/\btelangana\b/i, ["50"], "Telangana"],
+    [/\bandhra pradesh\b/i, ["51", "52", "53"], "Andhra Pradesh"],
+    [/\bkarnataka\b/i, ["56", "57", "58", "59"], "Karnataka"],
+    [/\btamil nadu\b/i, ["60", "61", "62", "63", "64"], "Tamil Nadu"],
+    [/\bkerala\b/i, ["67", "68", "69"], "Kerala"],
+    [/\bwest bengal\b/i, ["70", "71", "72", "73", "74"], "West Bengal"],
+    [/\bodisha\b/i, ["75", "76", "77"], "Odisha"],
+    [/\bbihar\b/i, ["80", "81", "82", "83", "84", "85"], "Bihar"],
+  ];
+
   for (const o of orders) {
     const issues: string[] = [];
     if (!isValidIndianMobile(o.phone)) issues.push("Invalid 10-digit mobile");
     const pinMatch = o.address.match(PIN_REGEX);
     if (o.address && !pinMatch) {
       issues.push("Missing 6-digit pincode");
-    } else if (pinMatch && /^(19|79|744|682)/.test(pinMatch[0])) {
-      issues.push(`High-RTO/Remote PIN (${pinMatch[0]})`);
+    } else if (pinMatch) {
+      if (/^(19|79|744|682)/.test(pinMatch[0])) {
+        issues.push(`High-RTO/Remote PIN (${pinMatch[0]})`);
+      }
+      const p2 = pinMatch[0].slice(0, 2);
+      for (const [re, allowed, stLabel] of STATE_PIN_PREFIXES) {
+        if (re.test(o.address) && !allowed.includes(p2)) {
+          issues.push(`State-PIN mismatch (${stLabel} vs ${pinMatch[0]})`);
+          break;
+        }
+      }
     }
     if (o.address && o.address.replace(/[^a-zA-Z0-9]/g, "").length < 15) issues.push("Address too short");
     if (/\b(call me|temple|mandir|masjid|gurudwara|chowk|behind|opposite|opp\.?|near\b)/i.test(o.address) && !/\d/.test(o.address.replace(PIN_REGEX, ""))) {

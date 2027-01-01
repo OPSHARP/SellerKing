@@ -35,11 +35,15 @@ export const BsrSalesEstimatorTool: React.FC = () => {
   const [rating, setRating] = useState(4.3);
   const [fulfillment, setFulfillment] = useState<"FBA" | "FBM">("FBA");
   const [activeSellers, setActiveSellers] = useState(2);
+  const [estMode, setEstMode] = useState<"bsr" | "ratings">("bsr");
+  const [monthlyRatingsDelta, setMonthlyRatingsDelta] = useState(28);
 
   const est = useMemo(
     () => estimateBsrSales({ marketplace, categoryId, bsr, price, reviews, rating, fulfillment, activeSellers, cogs }),
     [marketplace, categoryId, bsr, price, reviews, rating, fulfillment, activeSellers, cogs],
   );
+  const shownUnits = estMode === "ratings" ? Math.max(10, Math.round(monthlyRatingsDelta * 20)) : est.monthlyUnits;
+  const shownRevenue = shownUnits * price;
 
   return (
     <div className="grid gap-5 lg:grid-cols-12">
@@ -76,7 +80,18 @@ export const BsrSalesEstimatorTool: React.FC = () => {
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <div><label className="label">Best Sellers Rank (BSR #)</label><input type="number" min={1} className="input" value={bsr} onChange={(e) => setBsr(Number(e.target.value))} /></div>
+          <div>
+            <label className="label">Estimation Basis</label>
+            <select className="input" value={estMode} onChange={(e) => setEstMode(e.target.value as "bsr" | "ratings")}>
+              <option value="bsr">Amazon BSR Rank</option>
+              <option value="ratings">Flipkart / Meesho Monthly Ratings Velocity</option>
+            </select>
+          </div>
+          {estMode === "bsr" ? (
+            <div><label className="label">Best Sellers Rank (BSR #)</label><input type="number" min={1} className="input" value={bsr} onChange={(e) => setBsr(Number(e.target.value))} /></div>
+          ) : (
+            <div><label className="label">New Ratings / Month (18–22× Orders)</label><input type="number" min={1} className="input" value={monthlyRatingsDelta} onChange={(e) => setMonthlyRatingsDelta(Number(e.target.value))} /></div>
+          )}
           <div><label className="label">Selling Price ({est.currency})</label><input type="number" min={1} className="input" value={price} onChange={(e) => setPrice(Number(e.target.value))} /></div>
           <div><label className="label">Product Cost / COGS ({est.currency})</label><input type="number" className="input" value={cogs} onChange={(e) => setCogs(Number(e.target.value))} /></div>
           <div><label className="label">Review Count</label><input type="number" className="input" value={reviews} onChange={(e) => setReviews(Number(e.target.value))} /></div>
@@ -94,13 +109,13 @@ export const BsrSalesEstimatorTool: React.FC = () => {
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-2xl bg-brand p-4 text-white">
             <div className="text-xs font-bold text-slate-300 uppercase">Est. Monthly Sales</div>
-            <div className="mt-1 text-3xl font-black text-accent">{est.monthlyUnits.toLocaleString("en-IN")} units</div>
-            <div className="text-xs text-slate-300">~{est.dailyUnits}/day · Confidence: {est.confidence}</div>
+            <div className="mt-1 text-3xl font-black text-accent">{shownUnits.toLocaleString("en-IN")} units</div>
+            <div className="text-xs text-slate-300">~{Math.max(1, Math.round(shownUnits / 30))}/day · {estMode === "ratings" ? `${monthlyRatingsDelta * 16}–${monthlyRatingsDelta * 24} range` : `Confidence: ${est.confidence}`}</div>
           </div>
           <div className="rounded-2xl bg-soft p-4">
             <div className="text-xs font-bold text-muted uppercase">Est. Monthly Revenue</div>
-            <div className="mt-1 text-2xl font-black text-brand">{est.currency}{est.monthlyRevenue.toLocaleString("en-IN")}</div>
-            <div className="text-xs text-muted">{est.monthlyUnits.toLocaleString("en-IN")} × {est.currency}{price}</div>
+            <div className="mt-1 text-2xl font-black text-brand">{est.currency}{shownRevenue.toLocaleString("en-IN")}</div>
+            <div className="text-xs text-muted">{shownUnits.toLocaleString("en-IN")} × {est.currency}{price}</div>
           </div>
           <div className="rounded-2xl bg-emerald-50 p-4 text-emerald-900">
             <div className="text-xs font-bold uppercase">Net Profit After Fees</div>
@@ -142,7 +157,7 @@ export const SalesDecoderTool: React.FC = () => {
   const [imageCount, setImageCount] = useState(5);
   const [bulletCount, setBulletCount] = useState(4);
   const [hasVideo, setHasVideo] = useState(false);
-  const [topComplaint, setTopComplaint] = useState("lid feels slightly loose when tilted in shipping");
+  const [topComplaint, setTopComplaint] = useState(qs?.get("complaint") || "lid feels slightly loose when tilted in shipping");
 
   const decoded = useMemo(
     () =>
@@ -1172,6 +1187,30 @@ export const CountryTrendingFinderTool: React.FC = () => {
                   Decode Profit
                 </Link>
               </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Indian Marketplace 2026-27 Mega Sale Readiness Calendar */}
+      <div className="card space-y-3 p-5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+          <div className="flex items-center gap-2 font-black text-brand text-sm">
+            <Calendar className="h-4 w-4 text-accent" /> Indian E-Commerce Mega Sale Readiness Calendar (2026–27)
+          </div>
+          <span className="text-[11px] font-bold text-amber-800">Stock &amp; FBA/FBF Inward 45–60 Days Before Live</span>
+        </div>
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { event: "Amazon Prime Day", window: "Mid July", prep: "May End (Rain/Monsoon & WFH)" },
+            { event: "Great Indian Festival & Big Billion Days", window: "Late Sep – Oct", prep: "Aug Early (Festive Lights, Ethnic, Gifts)" },
+            { event: "Meesho Mega Blockbuster Sale", window: "Oct – Nov (Diwali)", prep: "Aug Mid (Under ₹499 Kurtis & Home)" },
+            { event: "Winter, Wedding & Republic Day", window: "Nov – Jan", prep: "Sep – Nov (Winterwear, Shawls, Blankets)" },
+          ].map((s) => (
+            <div key={s.event} className="rounded-xl border border-line bg-soft/60 p-3">
+              <div className="font-extrabold text-brand">{s.event}</div>
+              <div className="mt-0.5 font-mono text-[11px] font-bold text-accent-dark">{s.window}</div>
+              <div className="mt-1 text-muted">Prep: {s.prep}</div>
             </div>
           ))}
         </div>

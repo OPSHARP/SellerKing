@@ -77,6 +77,8 @@ export function reconcilePayments(rows: string[][], skuCostMap: Record<string, n
   const grossCol = findCol(hdr, ["sale amount", "gross", "order value", "invoice amount", "selling price", "total"]);
   const feeCol = findCol(hdr, ["commission", "marketplace fee", "fee", "deduction", "charges"]);
   const shipCol = findCol(hdr, ["shipping", "delivery fee", "logistics"]);
+  const tcsCol = findCol(hdr, ["tcs", "gst tcs", "tcs amount"]);
+  const tdsCol = findCol(hdr, ["tds", "194o", "194 o", "tds amount"]);
   const payoutCol = findCol(hdr, ["net settlement", "settlement", "final payout", "bank payout", "net amount", "payout"]);
 
   const orders: Array<{
@@ -85,9 +87,11 @@ export function reconcilePayments(rows: string[][], skuCostMap: Record<string, n
     status: string;
     gross: number;
     deductions: number;
+    taxWithheld: number;
     payout: number;
     cogs: number;
     netProfit: number;
+    isUnpaidDelivered: boolean;
   }> = [];
 
   const skuAgg: Record<string, { sku: string; orders: number; returns: number; gross: number; payout: number; profit: number }> = {};
@@ -99,14 +103,27 @@ export function reconcilePayments(rows: string[][], skuCostMap: Record<string, n
     const sku = (skuCol >= 0 ? r[skuCol] : "DEFAULT-SKU") || "DEFAULT-SKU";
     const status = statusCol >= 0 ? r[statusCol] : "Delivered";
     const gross = grossCol >= 0 ? num(r[grossCol]) : 0;
+    const taxWithheld = (tcsCol >= 0 ? Math.abs(num(r[tcsCol])) : 0) + (tdsCol >= 0 ? Math.abs(num(r[tdsCol])) : 0);
     const fees = (feeCol >= 0 ? Math.abs(num(r[feeCol])) : 0) + (shipCol >= 0 ? Math.abs(num(r[shipCol])) : 0);
-    const payout = payoutCol >= 0 ? num(r[payoutCol]) : gross - fees;
-    const deductions = gross > 0 ? Math.max(0, gross - payout) : fees;
+    const payout = payoutCol >= 0 ? num(r[payoutCol]) : gross - fees - taxWithheld;
+    const deductions = gross > 0 ? Math.max(0, gross - payout) : fees + taxWithheld;
     const isRet = /return|rto|refund|cancel/i.test(status);
+    const isUnpaidDelivered = !isRet && gross > 0 && payout <= 0;
     const cogs = isRet ? 0 : lookupSkuValue(skuCostMap, sku) || 0;
     const netProfit = payout - cogs;
 
-    orders.push({ orderId, sku, status, gross: round2(gross), deductions: round2(deductions), payout: round2(payout), cogs, netProfit: round2(netProfit) });
+    orders.push({
+      orderId,
+      sku,
+      status,
+      gross: round2(gross),
+      deductions: round2(deductions),
+      taxWithheld: round2(taxWithheld),
+      payout: round2(payout),
+      cogs,
+      netProfit: round2(netProfit),
+      isUnpaidDelivered,
+    });
 
     if (!skuAgg[sku]) skuAgg[sku] = { sku, orders: 0, returns: 0, gross: 0, payout: 0, profit: 0 };
     skuAgg[sku].orders++;
@@ -119,7 +136,10 @@ export function reconcilePayments(rows: string[][], skuCostMap: Record<string, n
   const grossSales = round2(orders.reduce((s, o) => s + o.gross, 0));
   const netSettlement = round2(orders.reduce((s, o) => s + o.payout, 0));
   const totalDeductions = round2(orders.reduce((s, o) => s + o.deductions, 0));
+  const totalTaxWithheld = round2(orders.reduce((s, o) => s + o.taxWithheld, 0));
+  const permanentFees = round2(Math.max(0, totalDeductions - totalTaxWithheld));
   const lossOrderCount = orders.filter((o) => o.netProfit < 0).length;
+  const unpaidDelivered = orders.filter((o) => o.isUnpaidDelivered);
   const retCount = orders.filter((o) => /return|rto|refund/i.test(o.status)).length;
   const returnRatePct = orders.length ? round2((retCount / orders.length) * 100) : 0;
 
@@ -133,12 +153,24 @@ export function reconcilePayments(rows: string[][], skuCostMap: Record<string, n
       returnRatePct,
       grossSales,
       totalDeductions,
+      totalTaxWithheld,
+      permanentFees,
+      unpaidDeliveredCount: unpaidDelivered.length,
+      unpaidDeliveredValue: round2(unpaidDelivered.reduce((s, o) => s + o.gross, 0)),
       netSettlement,
     },
   };
 }
 
-export function buildGstr1Tables(rows: string[][]) {
+const ECO_GSTIN_BY_PORTAL: Array<[RegExp, string, string]> = [
+  [/amazon/i, "27AABCA6617C1ZG", "Amazon.in"],
+  [/flipkart|shopsy/i, "29AABCF8078M1Z5", "Flipkart"],
+  [/meesho|fashnear/i, "29AAHCF8359R1ZL", "Meesho"],
+  [/myntra/i, "29AABCM5925A1ZU", "Myntra"],
+  [/ajio|jiomart/i, "27AAACR5055K1Z4", "JioMart / Ajio"],
+];
+
+export function buildGstr1Tables(rows: string[][], sellerState = "Delhi") {
   if (rows.length < 2) return null;
   const hdr = rows[0];
   const stateCol = findCol(hdr, ["state", "ship to state", "place of supply", "pos"]);
@@ -147,55 +179,163 @@ export function buildGstr1Tables(rows: string[][]) {
   const taxableCol = findCol(hdr, ["taxable", "taxable value", "net sales", "base amount", "amount"]);
   const gstinCol = findCol(hdr, ["buyer gstin", "customer gstin", "gstin"]);
   const qtyCol = findCol(hdr, ["qty", "quantity"]);
+  const txTypeCol = findCol(hdr, ["transaction type", "event sub type", "tx type", "type", "order status", "event"]);
+  const invoiceCol = findCol(hdr, ["invoice number", "invoice no", "inv no", "invoice id", "doc no"]);
+  const ecoCol = findCol(hdr, ["eco gstin", "marketplace gstin", "ecommerce gstin", "marketplace", "portal", "channel"]);
 
   const b2csMap: Record<string, { state: string; rate: number; taxable: number; tax: number }> = {};
-  const hsnMap: Record<string, { hsn: string; rate: number; qty: number; taxable: number; tax: number }> = {};
+  const hsnMap: Record<
+    string,
+    { hsn: string; rate: number; qty: number; taxable: number; tax: number; igst: number; cgst: number; sgst: number }
+  > = {};
   const b2b: Array<{ gstin: string; state: string; rate: number; taxable: number; tax: number }> = [];
+  const b2cl: Array<{ invoiceNo: string; state: string; rate: number; taxable: number; tax: number }> = [];
+  const cdnr: Array<{ gstin: string; invoiceNo: string; state: string; rate: number; taxable: number; tax: number }> = [];
+  const ecoMap: Record<string, { ecoGstin: string; portal: string; taxable: number; tax: number }> = {};
+  const invoiceNos: string[] = [];
+  let cancelledCount = 0;
+  let returnDeductedTaxable = 0;
+  let returnDeductedTax = 0;
+
+  const normSellerState = sellerState.trim().toLowerCase();
 
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
     if (!r.some(Boolean)) continue;
-    const state = (stateCol >= 0 ? r[stateCol] : "Maharashtra") || "Maharashtra";
-    const hsn = (hsnCol >= 0 ? r[hsnCol] : "6204") || "6204";
-    const rate = gstRateCol >= 0 ? num(r[gstRateCol]) : 5;
-    const taxable = taxableCol >= 0 ? num(r[taxableCol]) : 0;
-    const qty = qtyCol >= 0 ? Math.max(1, num(r[qtyCol])) : 1;
-    const tax = round2((taxable * rate) / 100);
-    const gstin = gstinCol >= 0 ? r[gstinCol].trim() : "";
+    const state = (stateCol >= 0 ? r[stateCol] : "Maharashtra").trim() || "Maharashtra";
+    const hsn = (hsnCol >= 0 ? r[hsnCol] : "6204").trim() || "6204";
+    const rate = gstRateCol >= 0 ? Math.abs(num(r[gstRateCol])) : 5;
+    const rawTaxable = taxableCol >= 0 ? num(r[taxableCol]) : 0;
+    const txType = txTypeCol >= 0 ? (r[txTypeCol] || "").trim() : "";
+    const invoiceNo = invoiceCol >= 0 ? (r[invoiceCol] || "").trim() : "";
+    if (invoiceNo) invoiceNos.push(invoiceNo);
+    if (/^cancel/i.test(txType)) {
+      cancelledCount++;
+      if (rawTaxable === 0) continue;
+    }
+
+    const isCreditNote = rawTaxable < 0 || /return|refund|credit|tcs_sales_return/i.test(txType);
+    const absTaxable = Math.abs(rawTaxable);
+    const qty = qtyCol >= 0 ? Math.max(1, Math.abs(num(r[qtyCol]))) : 1;
+    const tax = round2((absTaxable * rate) / 100);
+    const sign = isCreditNote ? -1 : 1;
+    const gstin = gstinCol >= 0 ? r[gstinCol].trim().toUpperCase() : "";
+    const isIntra = state.toLowerCase() === normSellerState;
+
+    if (isCreditNote) {
+      returnDeductedTaxable = round2(returnDeductedTaxable + absTaxable);
+      returnDeductedTax = round2(returnDeductedTax + tax);
+    }
 
     if (gstin.length === 15) {
-      b2b.push({ gstin, state, rate, taxable: round2(taxable), tax });
+      if (isCreditNote) {
+        cdnr.push({ gstin, invoiceNo: invoiceNo || `CN-${i}`, state, rate, taxable: round2(absTaxable), tax });
+      } else {
+        b2b.push({ gstin, state, rate, taxable: round2(absTaxable), tax });
+      }
+    } else if (!isCreditNote && !isIntra && absTaxable > 100000) {
+      // Table 5 B2CL: CBIC ₹1 Lakh inter-state unregistered invoice threshold
+      b2cl.push({ invoiceNo: invoiceNo || `INV-${i}`, state, rate, taxable: round2(absTaxable), tax });
     } else {
       const k = `${state}|${rate}`;
       if (!b2csMap[k]) b2csMap[k] = { state, rate, taxable: 0, tax: 0 };
-      b2csMap[k].taxable = round2(b2csMap[k].taxable + taxable);
-      b2csMap[k].tax = round2(b2csMap[k].tax + tax);
+      b2csMap[k].taxable = round2(b2csMap[k].taxable + sign * absTaxable);
+      b2csMap[k].tax = round2(b2csMap[k].tax + sign * tax);
     }
 
     const hk = `${hsn}|${rate}`;
-    if (!hsnMap[hk]) hsnMap[hk] = { hsn, rate, qty: 0, taxable: 0, tax: 0 };
-    hsnMap[hk].qty += qty;
-    hsnMap[hk].taxable = round2(hsnMap[hk].taxable + taxable);
-    hsnMap[hk].tax = round2(hsnMap[hk].tax + tax);
+    if (!hsnMap[hk]) hsnMap[hk] = { hsn, rate, qty: 0, taxable: 0, tax: 0, igst: 0, cgst: 0, sgst: 0 };
+    hsnMap[hk].qty = Math.max(0, hsnMap[hk].qty + sign * qty);
+    hsnMap[hk].taxable = round2(hsnMap[hk].taxable + sign * absTaxable);
+    hsnMap[hk].tax = round2(hsnMap[hk].tax + sign * tax);
+    if (isIntra) {
+      const half = round2((sign * tax) / 2);
+      hsnMap[hk].cgst = round2(hsnMap[hk].cgst + half);
+      hsnMap[hk].sgst = round2(hsnMap[hk].sgst + round2(sign * tax - half));
+    } else {
+      hsnMap[hk].igst = round2(hsnMap[hk].igst + sign * tax);
+    }
+
+    const ecoRaw = ecoCol >= 0 ? (r[ecoCol] || "").trim() : "";
+    if (ecoRaw) {
+      let ecoGstin = ecoRaw.toUpperCase();
+      let portal = ecoRaw;
+      if (ecoGstin.length !== 15) {
+        const hit = ECO_GSTIN_BY_PORTAL.find(([re]) => re.test(ecoRaw));
+        ecoGstin = hit ? hit[1] : "ECO-GSTIN-MISSING";
+        portal = hit ? hit[2] : ecoRaw;
+      }
+      if (!ecoMap[ecoGstin]) ecoMap[ecoGstin] = { ecoGstin, portal, taxable: 0, tax: 0 };
+      ecoMap[ecoGstin].taxable = round2(ecoMap[ecoGstin].taxable + sign * absTaxable);
+      ecoMap[ecoGstin].tax = round2(ecoMap[ecoGstin].tax + sign * tax);
+    }
   }
+
+  const b2cs = Object.values(b2csMap).filter((x) => Math.abs(x.taxable) > 0 || Math.abs(x.tax) > 0);
+  const hsnSummary = Object.values(hsnMap).filter((x) => Math.abs(x.taxable) > 0 || Math.abs(x.tax) > 0);
+  const sortedInv = [...invoiceNos].sort();
+  const docIssue = {
+    from: sortedInv[0] || "N/A",
+    to: sortedInv[sortedInv.length - 1] || "N/A",
+    totalIssued: invoiceNos.length || Math.max(0, rows.length - 1),
+    cancelled: cancelledCount,
+    netIssued: Math.max(0, (invoiceNos.length || Math.max(0, rows.length - 1)) - cancelledCount),
+  };
+
+  const allSupplies = [...b2cs, ...b2b, ...b2cl];
+  const cnTaxable = cdnr.reduce((s, c) => s + c.taxable, 0);
+  const cnTax = cdnr.reduce((s, c) => s + c.tax, 0);
 
   return {
     b2b,
-    b2cs: Object.values(b2csMap),
-    hsnSummary: Object.values(hsnMap),
-    totalTaxable: round2([...Object.values(b2csMap), ...b2b].reduce((s, r) => s + r.taxable, 0)),
-    totalTax: round2([...Object.values(b2csMap), ...b2b].reduce((s, r) => s + r.tax, 0)),
+    b2cl,
+    b2cs,
+    cdnr,
+    docIssue,
+    supeco: Object.values(ecoMap),
+    hsnSummary,
+    sellerState,
+    returnDeductedTaxable,
+    returnDeductedTax,
+    totalTaxable: round2(allSupplies.reduce((s, r) => s + r.taxable, 0) - cnTaxable),
+    totalTax: round2(allSupplies.reduce((s, r) => s + r.tax, 0) - cnTax),
   };
 }
 
 export function analyzeAdsReport(rows: string[][], marginPct: number, returnPct: number) {
   if (rows.length < 2) return null;
   const hdr = rows[0];
-  const kwCol = findCol(hdr, ["keyword", "search term", "campaign", "targeting"]);
-  const spendCol = findCol(hdr, ["spend", "cost", "ad spend"]);
-  const salesCol = findCol(hdr, ["sales", "revenue", "orders value"]);
+  const kwCol = findCol(hdr, [
+    "customer search term",
+    "keyword",
+    "search term",
+    "ad group",
+    "campaign name",
+    "campaign",
+    "targeting",
+    "catalog id",
+    "product id",
+  ]);
+  const spendCol = findCol(hdr, ["ad spend", "spend", "cost", "total spend"]);
+  const salesCol = findCol(hdr, [
+    "7 day total sales",
+    "14 day total sales",
+    "direct revenue",
+    "sales",
+    "revenue",
+    "orders value",
+  ]);
+  const indirectRevCol = findCol(hdr, ["indirect revenue"]);
+  const imprCol = findCol(hdr, ["impressions", "views", "impr"]);
   const clicksCol = findCol(hdr, ["clicks"]);
-  const ordersCol = findCol(hdr, ["orders", "conversions", "units"]);
+  const ordersCol = findCol(hdr, [
+    "7 day total orders",
+    "14 day total orders",
+    "direct units sold",
+    "orders",
+    "conversions",
+    "units",
+  ]);
 
   const breakEvenAcos = Math.max(1, marginPct * (1 - returnPct / 100));
   const items = [];
@@ -204,24 +344,60 @@ export function analyzeAdsReport(rows: string[][], marginPct: number, returnPct:
     if (!r.some(Boolean)) continue;
     const term = kwCol >= 0 ? r[kwCol] : `Row ${i}`;
     const spend = spendCol >= 0 ? num(r[spendCol]) : 0;
-    const sales = salesCol >= 0 ? num(r[salesCol]) : 0;
+    const baseSales = salesCol >= 0 ? num(r[salesCol]) : 0;
+    const indirectSales = indirectRevCol >= 0 && indirectRevCol !== salesCol ? num(r[indirectRevCol]) : 0;
+    const sales = baseSales + indirectSales;
+    const impressions = imprCol >= 0 ? num(r[imprCol]) : 0;
     const clicks = clicksCol >= 0 ? num(r[clicksCol]) : 0;
     const orders = ordersCol >= 0 ? num(r[ordersCol]) : 0;
     const acos = sales > 0 ? round2((spend / sales) * 100) : spend > 0 ? 999 : 0;
-    const action =
-      sales === 0 && spend > 0
-        ? "PAUSE / NEGATIVE (Zero sales bleed)"
-        : acos > breakEvenAcos
-          ? "LOWER BID (ACOS above break-even)"
-          : "SCALE UP (Profitable)";
-    items.push({ term, spend: round2(spend), sales: round2(sales), clicks, orders, acos, action });
+    const ctrPct = impressions > 0 ? round2((clicks / impressions) * 100) : null;
+    const cvrPct = clicks > 0 ? round2((orders / clicks) * 100) : null;
+
+    let action = "SCALE UP (Profitable)";
+    if (sales === 0 && spend > 0) {
+      action = "PAUSE / NEGATIVE (Zero sales bleed)";
+    } else if (acos > breakEvenAcos) {
+      action = "LOWER BID (ACOS above break-even)";
+    }
+
+    let funnelDiagnosis = action;
+    if (clicks >= 20 && orders === 0 && sales === 0) {
+      funnelDiagnosis = "20+ clicks, 0 orders -> Add as Negative Exact or fix price/hero image";
+    } else if (ctrPct !== null && impressions >= 500 && ctrPct < 0.3) {
+      funnelDiagnosis = `Low CTR (${ctrPct}%) -> Upgrade main image & title hook`;
+    } else if (cvrPct !== null && clicks >= 15 && cvrPct < 3) {
+      funnelDiagnosis = `Low CVR (${cvrPct}%) -> Price / reviews / size chart mismatch`;
+    }
+
+    items.push({
+      term,
+      spend: round2(spend),
+      sales: round2(sales),
+      impressions,
+      clicks,
+      orders,
+      acos,
+      ctrPct,
+      cvrPct,
+      action,
+      funnelDiagnosis,
+    });
   }
+
+  const totalImpressions = items.reduce((s, x) => s + x.impressions, 0);
+  const totalClicks = items.reduce((s, x) => s + x.clicks, 0);
+  const totalOrders = items.reduce((s, x) => s + x.orders, 0);
 
   return {
     breakEvenAcos: round2(breakEvenAcos),
     totalSpend: round2(items.reduce((s, x) => s + x.spend, 0)),
     totalSales: round2(items.reduce((s, x) => s + x.sales, 0)),
     wastedSpend: round2(items.filter((x) => x.sales === 0).reduce((s, x) => s + x.spend, 0)),
+    totalImpressions,
+    avgCtrPct: totalImpressions > 0 ? round2((totalClicks / totalImpressions) * 100) : null,
+    avgCvrPct: totalClicks > 0 ? round2((totalOrders / totalClicks) * 100) : null,
+    negativeKeywords: items.filter((x) => x.sales === 0 && x.spend > 0).map((x) => x.term),
     items: items.sort((a, b) => b.spend - a.spend),
   };
 }
@@ -231,17 +407,37 @@ export function analyzeReturnReport(rows: string[][]) {
   const hdr = rows[0];
   const skuCol = findCol(hdr, ["sku", "product", "fsn", "asin"]);
   const reasonCol = findCol(hdr, ["reason", "return reason", "comment"]);
+  const typeCol = findCol(hdr, ["return type", "sub type", "disposition", "status", "type"]);
   const feeCol = findCol(hdr, ["fee", "charge", "shipping", "loss"]);
 
-  const skuMap: Record<string, { sku: string; count: number; feeLoss: number; reasons: Record<string, number> }> = {};
+  const skuMap: Record<
+    string,
+    {
+      sku: string;
+      count: number;
+      rtoCount: number;
+      customerReturnCount: number;
+      sizeFitCount: number;
+      feeLoss: number;
+      reasons: Record<string, number>;
+    }
+  > = {};
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
     if (!r.some(Boolean)) continue;
     const sku = (skuCol >= 0 ? r[skuCol] : "UNKNOWN") || "UNKNOWN";
     const reason = (reasonCol >= 0 ? r[reasonCol] : "Size / Fit Issue") || "Other";
-    const fee = feeCol >= 0 ? Math.abs(num(r[feeCol])) : 110;
-    if (!skuMap[sku]) skuMap[sku] = { sku, count: 0, feeLoss: 0, reasons: {} };
+    const retType = typeCol >= 0 ? (r[typeCol] || "") : "";
+    const isRto = /\brto\b|undelivered|courier\s*return|refused|in[\s-]*transit/i.test(`${retType} ${reason}`);
+    const isSizeFit = /\b(size|fit|small|large|tight|loose|measurement)\b/i.test(reason);
+    const fee = feeCol >= 0 ? Math.abs(num(r[feeCol])) : isRto ? 0 : 110;
+    if (!skuMap[sku]) {
+      skuMap[sku] = { sku, count: 0, rtoCount: 0, customerReturnCount: 0, sizeFitCount: 0, feeLoss: 0, reasons: {} };
+    }
     skuMap[sku].count++;
+    if (isRto) skuMap[sku].rtoCount++;
+    else skuMap[sku].customerReturnCount++;
+    if (isSizeFit) skuMap[sku].sizeFitCount++;
     skuMap[sku].feeLoss = round2(skuMap[sku].feeLoss + fee);
     skuMap[sku].reasons[reason] = (skuMap[sku].reasons[reason] || 0) + 1;
   }
@@ -249,14 +445,28 @@ export function analyzeReturnReport(rows: string[][]) {
   return Object.values(skuMap).sort((a, b) => b.count - a.count);
 }
 
-export function checkWeightDisputes(rows: string[][], skuTrueWeightGrams: Record<string, number>) {
+export function checkWeightDisputes(
+  rows: string[][],
+  skuTrueWeightGrams: Record<string, number>,
+  skuDimsMap: Record<string, { l: number; b: number; h: number }> = {},
+) {
   if (rows.length < 2) return null;
   const hdr = rows[0];
   const orderCol = findCol(hdr, ["order", "awb", "tracking"]);
   const skuCol = findCol(hdr, ["sku", "product"]);
   const billedWtCol = findCol(hdr, ["billed weight", "charged weight", "weight"]);
   const billedHeaderKg = billedWtCol >= 0 && /\bkg\b/i.test(hdr[billedWtCol] || "");
+  const volCol = findCol(hdr, ["volumetric weight", "vol weight", "dim weight"]);
   const feeCol = findCol(hdr, ["shipping fee", "charged", "amount"]);
+
+  const normDimsLookup = (sku: string) => {
+    if (sku in skuDimsMap) return skuDimsMap[sku];
+    const upper = sku.trim().toUpperCase();
+    for (const [k, v] of Object.entries(skuDimsMap)) {
+      if (k.trim().toUpperCase() === upper) return v;
+    }
+    return undefined;
+  };
 
   const disputes = [];
   for (let i = 1; i < rows.length; i++) {
@@ -269,16 +479,34 @@ export function checkWeightDisputes(rows: string[][], skuTrueWeightGrams: Record
     if (billedG > 0 && (billedHeaderKg || /\bkg\b/i.test(rawWtStr) || (billedG < 30 && rawWtStr.includes(".")))) {
       billedG = round2(billedG * 1000);
     }
-    const trueG = lookupSkuValue(skuTrueWeightGrams, sku) ?? 450;
+    const deadG = lookupSkuValue(skuTrueWeightGrams, sku) ?? 450;
+    const dims = normDimsLookup(sku);
+    const dimsVolG = dims && dims.l > 0 && dims.b > 0 && dims.h > 0
+      ? Math.round(((dims.l * dims.b * dims.h) / 5000) * 1000)
+      : 0;
+    const sheetVolRaw = volCol >= 0 ? num(r[volCol]) : 0;
+    const sheetVolG = sheetVolRaw > 0 && sheetVolRaw < 30 ? Math.round(sheetVolRaw * 1000) : Math.round(sheetVolRaw);
+    const trueVolG = Math.max(dimsVolG, sheetVolG);
+    const trueG = Math.max(deadG, trueVolG);
+    const isVolumetricTrap = trueVolG > deadG && Math.ceil(trueVolG / 500) >= Math.ceil(billedG / 500);
+
     const billedSlab = Math.ceil(billedG / 500);
     const trueSlab = Math.ceil(trueG / 500);
     if (billedSlab > trueSlab) {
-      const claimAmt = (billedSlab - trueSlab) * 28;
+      let claimAmt = 0;
+      for (let s = trueSlab + 1; s <= billedSlab; s++) {
+        claimAmt += s <= 2 ? 28 : 35;
+      }
       disputes.push({
         orderId,
         sku,
+        deadG,
+        trueVolG,
         trueG,
         billedG,
+        billedSlab,
+        trueSlab,
+        isVolumetricTrap,
         billedFee: feeCol >= 0 ? num(r[feeCol]) : billedSlab * 35,
         overcharge: claimAmt,
       });
