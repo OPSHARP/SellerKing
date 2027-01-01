@@ -83,6 +83,7 @@ If you sell products on **Amazon, Flipkart, Meesho, Myntra, JioMart, or your own
 One lightweight extension does **everything** inside your Chrome tabs:
 
 ### What You Get From This Single Extension
+- **100% Free & Unlimited Forever:** No subscription, no license key, and no artificial caps — scan full pages, export unlimited CSVs/PDFs, and autofill as many products as you want.
 - **1-Click Best Sellers & Search Scanner:** Open any Amazon Best Sellers, Amazon Search, Flipkart, or Meesho page and extract prices, ratings, estimated monthly sales & revenue, plus **Export CSV**!
 - **Live Product Decoder:** Extract ASIN, exact price & BSR from any product page straight into SellerKing's **Sales Decoder**.
 - **Today's Country Trends in Your Toolbar:** Select from 10 countries (`India`, `USA`, `UK`, `UAE`, `Germany`, `Canada`, `Australia`, `Singapore`, `Saudi`, `Japan`), load live daily trends, and jump straight to Amazon Best Sellers.
