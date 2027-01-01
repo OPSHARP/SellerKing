@@ -261,7 +261,7 @@ export const ImageToPdfTool: React.FC = () => {
     <div className="space-y-4">
       <div className="card space-y-4 p-5">
         <div className="grid gap-3 md:grid-cols-3">
-          <div><label className="label">Upload Photos (up to 30 PNG/JPG)</label><input type="file" accept="image/*" multiple className="input text-xs" onChange={(e) => setFiles(Array.from(e.target.files || []))} /></div>
+          <div><label className="label">Upload Photos (Unlimited PNG/JPG)</label><input type="file" accept="image/*" multiple className="input text-xs" onChange={(e) => setFiles(Array.from(e.target.files || []))} /></div>
           <div>
             <label className="label">PDF Page Size</label>
             <select className="input" value={pageSize} onChange={(e) => setPageSize(e.target.value as typeof pageSize)}>

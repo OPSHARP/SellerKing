@@ -19,7 +19,7 @@ export const FragileStickerMakerTool: React.FC = () => {
   const [copies, setCopies] = useState(4);
 
   const exportPdf = async () => {
-    const items = Array.from({ length: Math.max(1, Math.min(24, copies)) }, (_, idx) => ({
+    const items = Array.from({ length: Math.max(1, Math.min(100, copies)) }, (_, idx) => ({
       lines:
         mode === "warning"
           ? [warningType, subNote, "THIS WAY UP  ^   |   KEEP DRY", `Sticker #${idx + 1}`]
@@ -77,7 +77,7 @@ export const FragileStickerMakerTool: React.FC = () => {
           </div>
           <div>
             <label className="label">Sticker Count</label>
-            <input type="number" min={1} max={24} className="input" value={copies} onChange={(e) => setCopies(Number(e.target.value))} />
+            <input type="number" min={1} max={100} className="input" value={copies} onChange={(e) => setCopies(Number(e.target.value))} />
           </div>
         </div>
 

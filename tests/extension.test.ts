@@ -315,4 +315,23 @@ describe("SellerKing Chrome Extension v1.3.0", () => {
     expect((reply.data as Record<string, unknown>).version).toBe("1.3.0");
     expect(bridgeDom.window.document.documentElement.dataset.sellerkingExt).toBe("1.3.0");
   });
+
+  it("declares 100% Free branding and scans >24 search cards without artificial truncation", async () => {
+    const popupHtml = fs.readFileSync(path.join(extRoot, "popup.html"), "utf-8");
+    expect(popupHtml).toContain("100% Free");
+
+    const cards = Array.from({ length: 30 }, (_, idx) => {
+      const n = String(idx + 1).padStart(2, "0");
+      return `<div data-component-type="s-search-result" data-asin="B0FREE00${n}">
+        <h2><a href="/dp/B0FREE00${n}">SellerKing Uncapped Product Item ${n}</a></h2>
+        <span class="a-price"><span class="a-offscreen">₹${399 + idx * 10}</span></span>
+        <span>4.4 (120) Prime</span>
+      </div>`;
+    }).join("\n");
+
+    const dom = loadContentPanel("https://www.amazon.in/s?k=kurti", `<html><body>${cards}</body></html>`);
+    const scan = await dom.sendMsg({ type: "panelScanMarket" });
+    expect(scan.count).toBe(30);
+    expect((scan.rows as unknown[]).length).toBe(30);
+  });
 });

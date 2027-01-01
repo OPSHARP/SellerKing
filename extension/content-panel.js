@@ -93,7 +93,7 @@
       ...document.querySelectorAll(
         "div[data-component-type='s-search-result'], #gridItemRoot, .zg-grid-general-faceout, div[id^='p13n-asin-index-'], div[data-id], div[class*='ProductList__GridCol'], .product-card, li.product",
       ),
-    ].slice(0, 36);
+    ];
 
     const rows = [];
     const seenIds = new Set();
@@ -140,7 +140,7 @@
       const oppScore = Math.min(96, Math.round(45 + (price >= 499 ? 16 : 8) + (reviews < 350 ? 22 : 10) + (isFba ? 8 : 2)));
 
       rows.push({ asin, title: title.slice(0, 75), price, rating, reviews, estMonthlyUnits: badgeUnits, estRevenue: estRev, oppScore, isFba, badge });
-      if (rows.length >= 24) break;
+      if (rows.length >= 120) break;
     }
 
     const validPrices = rows.filter((r) => r.price > 0);

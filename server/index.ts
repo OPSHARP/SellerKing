@@ -39,7 +39,7 @@ app.use(express.json({ limit: "12mb" }));
 
 const apiLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
-  max: 120,
+  max: 600,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Rate limit exceeded. Please retry after some time." },

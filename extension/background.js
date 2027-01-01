@@ -106,7 +106,7 @@ function scrapeSearchTitlesInPage(market) {
   return [...document.querySelectorAll(sel)]
     .map((el) => el.textContent?.trim() || "")
     .filter((t) => t.length > 10 && t.length < 220)
-    .slice(0, 15);
+    .slice(0, 100);
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -119,7 +119,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type === "saveTemplate") {
       const stored = await chrome.storage.local.get(["sellerkingTemplates"]);
       const list = Array.isArray(stored.sellerkingTemplates) ? stored.sellerkingTemplates : [];
-      const next = [msg.template, ...list.filter((t) => t.id !== msg.template.id)].slice(0, 30);
+      const next = [msg.template, ...list.filter((t) => t.id !== msg.template.id)].slice(0, 100);
       await chrome.storage.local.set({ sellerkingTemplates: next });
       sendResponse({ ok: true, count: next.length });
       return;

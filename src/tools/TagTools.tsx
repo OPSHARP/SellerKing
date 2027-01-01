@@ -25,7 +25,7 @@ export const MrpTagGeneratorTool: React.FC = () => {
 
   const exportPdf = async () => {
     const qrUrl = await makeQrDataUrl(sku, 140);
-    const items = Array.from({ length: Math.max(1, Math.min(120, qty)) }, () => ({
+    const items = Array.from({ length: Math.max(1, Math.min(1000, qty)) }, () => ({
       lines: [
         product.slice(0, 42),
         `MRP: Rs. ${mrp} (Incl. of all taxes)${unitSalePrice ? ` | USP: ${unitSalePrice}` : ""}`,
@@ -66,7 +66,7 @@ export const MrpTagGeneratorTool: React.FC = () => {
               <option value="thermal_50x25">50×25 mm Thermal Roll</option>
             </select>
           </div>
-          <div><label className="label">Sticker Copies</label><input type="number" min={1} max={120} className="input" value={qty} onChange={(e) => setQty(Number(e.target.value))} /></div>
+          <div><label className="label">Sticker Copies</label><input type="number" min={1} max={1000} className="input" value={qty} onChange={(e) => setQty(Number(e.target.value))} /></div>
         </div>
         <button type="button" onClick={exportPdf} className="btn btn-accent w-full">
           <Download className="h-4 w-4" /> Download Legal Metrology MRP PDF
@@ -253,7 +253,7 @@ export const SerialNumberStickerTool: React.FC = () => {
   const [warrantyNote, setWarrantyNote] = useState("12 Months Replacement · Void If Seal Broken");
 
   const list = useMemo(
-    () => Array.from({ length: Math.max(1, Math.min(80, count)) }, (_, i) => `${prefix}${String(startNum + i).padStart(4, "0")}`),
+    () => Array.from({ length: Math.max(1, Math.min(500, count)) }, (_, i) => `${prefix}${String(startNum + i).padStart(4, "0")}`),
     [prefix, startNum, count],
   );
 
@@ -275,7 +275,7 @@ export const SerialNumberStickerTool: React.FC = () => {
         <div className="grid grid-cols-3 gap-2">
           <div><label className="label">Prefix</label><input className="input font-mono" value={prefix} onChange={(e) => setPrefix(e.target.value)} /></div>
           <div><label className="label">Start #</label><input type="number" className="input" value={startNum} onChange={(e) => setStartNum(Number(e.target.value))} /></div>
-          <div><label className="label">Total Count</label><input type="number" min={1} max={80} className="input" value={count} onChange={(e) => setCount(Number(e.target.value))} /></div>
+          <div><label className="label">Total Count</label><input type="number" min={1} max={500} className="input" value={count} onChange={(e) => setCount(Number(e.target.value))} /></div>
         </div>
         <div><label className="label">Warranty Disclaimer Line</label><input className="input" value={warrantyNote} onChange={(e) => setWarrantyNote(e.target.value)} /></div>
         <button type="button" onClick={exportPdf} className="btn btn-accent w-full">

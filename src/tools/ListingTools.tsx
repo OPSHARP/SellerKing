@@ -70,7 +70,7 @@ export const AutoListingExtensionTool: React.FC = () => {
 
   const saveAndSync = async () => {
     const item = { id: `tpl-${Date.now()}`, title, brand, mrp, price, hsn, gst, weight, origin, keywords, description };
-    const next = [item, ...templates].slice(0, 20);
+    const next = [item, ...templates].slice(0, 100);
     setTemplates(next);
     localStorage.setItem("sellerking_templates", JSON.stringify(next));
     const res = await askExtension({ type: "saveTemplate", template: item }, 1200);
@@ -718,7 +718,7 @@ export const ProductPhotoResizerTool: React.FC = () => {
     if (!list.length) return;
     setBusy(true);
     const out = [];
-    for (const f of list.slice(0, 50)) {
+    for (const f of list) {
       const res = await processProductImage(f, {
         width: dims.w,
         height: dims.h,
@@ -742,7 +742,7 @@ export const ProductPhotoResizerTool: React.FC = () => {
     <div className="space-y-4">
       <div className="card space-y-4 p-5">
         <div className="grid gap-3 md:grid-cols-4">
-          <div><label className="label">Upload Photos (up to 50)</label><input type="file" multiple accept="image/*" className="input text-xs" onChange={(e) => setFiles(Array.from(e.target.files || []))} /></div>
+          <div><label className="label">Upload Photos (Unlimited Batch)</label><input type="file" multiple accept="image/*" className="input text-xs" onChange={(e) => setFiles(Array.from(e.target.files || []))} /></div>
           <div>
             <label className="label">Marketplace Standard</label>
             <select className="input" value={preset} onChange={(e) => setPreset(e.target.value as typeof preset)}>

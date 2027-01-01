@@ -56,6 +56,9 @@ export const ChromeExtModal: React.FC<ChromeExtModalProps> = ({ open, onClose, c
             <p className="text-xs font-medium text-muted">
               {tCopy.extModalSub}
             </p>
+            <div className="mt-1.5 inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+              100% Free Forever · Unlimited Scans &amp; Autofill · No License Key
+            </div>
           </div>
         </div>
 
@@ -85,7 +88,7 @@ export const ChromeExtModal: React.FC<ChromeExtModalProps> = ({ open, onClose, c
           <div className="mt-5 space-y-4">
             <div className="rounded-2xl bg-cream p-4 ring-1 ring-orange-200">
               <div className="flex items-center gap-2 text-sm font-bold text-accent-dark">
-                <Sparkles className="h-4 w-4" /> Ready-to-Load Universal Extension Package
+                <Sparkles className="h-4 w-4" /> Ready-to-Load Universal Extension Package (100% Free)
               </div>
               <p className="mt-1 text-xs leading-relaxed text-slate-700">
                 Chrome allows silent 1-click installs only via Chrome Web Store URLs. Until you publish to Web Store (and set{" "}
